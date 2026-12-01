@@ -1,6 +1,6 @@
 import * as pdfjs from '/vendor/pdfjs-dist/legacy/build/pdf.mjs';
 import { renderChatMarkdown } from './chat-markdown.js';
-import renderMathInElement from '/vendor/katex/dist/contrib/auto-render.mjs';
+import { renderTranslationMath, formatTranslationMath } from './translation-math.js';
 import { sourceTextPage, mountSourceText, scaleSourceCrop, selectedTextAnchor, paintTextAnnotations, sourceSelection } from './selection.js';
 import { ChatImages, appendMessageImages, previewImage } from './chat-images.js';
 import { renderTranslatedPages } from './translated-view.js';
@@ -624,7 +624,7 @@ function updateParagraph(p,error='') {
   const el=$(`#para-${p.id} .translated-text`);if(!el)return;
   const text=translationValue(p),oldText=doc.state.translations[translationKey(p)];
   el.textContent=error || text || (oldText?'原段落混有非正文内容，请重新翻译正文。':p.manual?'手动调整段落 · 待翻译':'待翻译');
-  if(text&&!error)renderMathInElement(el,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false},{left:'$',right:'$',display:false}],throwOnError:false,trust:false,strict:'ignore',maxExpand:1000,maxSize:20});
+  if(text&&!error)renderTranslationMath(el,text,p.inlineMath);
   el.classList.toggle('pending',!text&&!error);el.classList.toggle('failed',!!error);
   references.decorate(el);drawTranslationAnnotations(el);bilingualResizeObserver.observe(el);
   $(`#para-${p.id} .retry`).textContent=text?'重新翻译':'翻译此段';
@@ -690,7 +690,10 @@ function exportTranslation() {
     const notes=doc.state.annotations.filter(a=>a.source==='translation' && a.paragraphId===p.id && a.language===$('#target-language').value);
     if(p.translatable===false && !notes.length)continue;
     text+=`### 第 ${p.page} 页 · ${p.id}\n\n`;
-    if(p.translatable!==false)text+=only?`${translationValue(p) || '（未翻译）'}\n\n`:`${p.translationSource || p.text}\n\n> ${(translationValue(p) || '（未翻译）').replace(/\n/g,'\n> ')}\n\n`;
+    if(p.translatable!==false){
+      const translated=formatTranslationMath(translationValue(p)||'（未翻译）',p.inlineMath);
+      text+=only?`${translated}\n\n`:`${p.translationSource || p.text}\n\n> ${translated.replace(/\n/g,'\n> ')}\n\n`;
+    }
     else text+='此段属于页眉页脚、页码、公式或图内文字，不再翻译。以下为此前保存的批注。\n\n';
     for(const a of notes){
       text+=`**译文批注 · ${{highlight:'高亮',underline:'下划线',note:'备注'}[a.kind]}${a.translationText!==translationValue(p)?'（译文已更新，以下为旧选文）':''}**\n\n> ${a.text.replace(/\n/g,'\n> ')}\n\n${a.note?`${a.note}\n\n`:''}`;

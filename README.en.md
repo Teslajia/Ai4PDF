@@ -40,6 +40,13 @@ Interface and translation targets support **Simplified Chinese, Traditional Chin
 
 Original regions have an overlaid PDF text layer for selection and copying. The bilingual view preserves original PDF content and inserts web text translations; it does not create a newly typeset bilingual PDF.
 
+## What's new in v1.1.2
+
+- **Translation math formatting:** recover unambiguous inline subscripts and superscripts using PDF font and baseline geometry. Fixes flattened expressions such as `m²` → `m2` and invalid Unicode LaTeX escapes. Bilingual, translation-only and Markdown views share the correction; existing translations improve on reopening without translating the whole paper again.
+- **Full version badge:** the header shows `V1.1.2`, automatically matching the application version.
+
+The library, saved translations, annotations and manual edits are preserved. Upgrade through Settings → Software update. Ambiguous expressions remain unchanged. See the [v1.1.2 release](https://github.com/Teslajia/Ai4PDF/releases/tag/v1.1.2).
+
 ## What's new in v1.1.1
 
 - **Two-column segmentation fix:** long labels inside wide figures no longer shift the body-column divider or merge separate columns into one large block. Figures stay intact and translations follow individual paragraphs.
@@ -64,7 +71,7 @@ Views share saved translations and annotations; switching does not trigger extra
 ### Windows 10 / 11, x64
 
 1. Open the [latest Release](https://github.com/Teslajia/Ai4PDF/releases/latest).
-2. Download and run `Ai4PDF-1.1.1-windows-x64-setup.exe`.
+2. Download and run `Ai4PDF-1.1.2-windows-x64-setup.exe`.
 3. Choose application and library folders. Select an empty folder or an existing Ai4PDF library.
 4. Start Ai4PDF. Your browser opens `http://127.0.0.1:8765/`.
 
@@ -74,7 +81,7 @@ Closing the browser leaves the local service running; use **Quit** in the tray m
 
 **Updates:** Starting with v1.0.1, use **Settings → Software updates → Check for updates**. The installed edition can download a stable GitHub Release, verify its SHA-256 hash, and **Install update and restart**. It keeps the installation folder, library, annotations, translations, saved settings and local port. Active saving, translation, chat or migration blocks installation. API keys not set to be remembered must be entered again after restarting. Source and portable editions link to the release page for manual updates.
 
-v1.0.0 users can upgrade directly to v1.1.1 without an intermediate version: quit the old app and run the new installer over the existing installation. No uninstall or document reimport is needed.
+v1.0.0 users can upgrade directly to v1.1.2 without an intermediate version: quit the old app and run the new installer over the existing installation. No uninstall or document reimport is needed.
 
 The installer is unsigned, so Windows may show an unknown-publisher warning. Download from this repository and verify files using `SHA256SUMS.txt`. Source archives and third-party notices accompany the binaries; ordinary users do not need to download them.
 

@@ -143,6 +143,7 @@ def build_manual_page(page,number,paragraphs,lines,value,previous_blocks=None):
                     result=[{'id':f'm{number}-'+hashlib.sha256(identity.encode()).hexdigest()[:20],
                              'page':number,'text':source,'translationSource':source,'translationSourceHash':hashlib.sha256(source.encode()).hexdigest(),
                              'translationKind':'text','translatable':True,'manual':True,
+                             'inlineMath':([] if 'text' in b else [item for e in eligible for item in e['paragraph'].get('inlineMath',[]) if item['plain'] in source]),
                              'bbox':list(fitz.Rect(b['rect'])*~page.rotation_matrix)}]
         active.extend(result)
         tiles[b['id']]={'rect':b['rect'],'displayRect':b['rect'],'paragraphIds':[p['id'] for p in result],'padding':[.04,.04],'hasGraphics':True}

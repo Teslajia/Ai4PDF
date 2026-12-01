@@ -4,7 +4,7 @@ import katex from '/vendor/katex/dist/katex.mjs';
 
 // Tokenize formulas before Markdown consumes \( / \[ or treats TeX underscores
 // and asterisks as emphasis. Code spans/fences remain Marked's literal tokens.
-function mathToken(source, block=false) {
+export function mathToken(source, block=false) {
   const prefix=block?(source.match(/^ {0,3}/)?.[0]||''):'';
   const text=source.slice(prefix.length);
   const delimiters=[['$$','$$',true],['\\[','\\]',true],['\\(','\\)',false],['$','$',false]];

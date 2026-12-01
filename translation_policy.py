@@ -10,8 +10,9 @@ import pymupdf as fitz
 from pdf_geometry import infer_gutter, column_of
 from table_regions import TABLE_CAPTION, captioned_tables
 from figure_regions import CAPTION, figure_regions
+from inline_math import inline_math
 
-VERSION = 6
+VERSION = 7
 MATH_FONT = re.compile(r'(?:CMMI|CMSY|CMEX|MSAM|MSBM|MATH|SYMBOL|MTEX|STIX.*(?:SY|EX))', re.I)
 EQUATION_NUMBER = re.compile(r'^\s*[（(]\s*\d{1,3}[a-z]?\s*[）)]\s*[,.;]?\s*$', re.I)
 
@@ -268,5 +269,6 @@ def build_policy(pdf, stored, fresh):
                 'translatable':translatable, 'translationKind':kind,
                 'translationSource':source,
                 'translationSourceHash':hashlib.sha256(source.encode()).hexdigest(),
+                'inlineMath':inline_math([line for line in matched if kinds.get(line_key(line),'text') not in skip_kinds], source) if translatable else [],
             }
     return result

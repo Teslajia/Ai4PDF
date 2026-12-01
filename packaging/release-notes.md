@@ -1,35 +1,31 @@
-## Ai4PDF v1.1.1 · PDF_AI助手
-
-本次修复双栏文章的段落切分，并改善 Windows 浏览器启动兼容性。
+## Ai4PDF v1.1.2 · PDF_AI助手
 
 ### 修复内容
 
-- 修复跨栏大图里的长说明文字干扰分栏，导致下方双栏正文合并成大块的问题；每栏的正文段落分别插入译文，图片保留完整。
-- 重新打开旧文档时自动更新布局缓存，保留段落编号、已有译文、原文与译文批注，以及手动切分设置。
-- 修复 Windows 文件关联使网页脚本被当成普通文本，造成页面可打开但按钮无响应的问题。
-- 改用同版本 PDF.js 的兼容构建，移除 JSON 模块导入属性依赖；浏览器功能不足时明确提示更新。
-- 增加五种语言的前端启动提示、可复制诊断及本机日志。日志仅记录错误类别、浏览器版本和缺失功能，不记录 API Key 或文档内容。
+- 改善译文中的行内公式：根据 PDF 字体、字号及基线位置恢复可确定的上下标，避免 `m²`、`G_b` 变成 `m2`、`Gb`。
+- 修正无效的 Unicode LaTeX 转义，保留原文的三角/梯度符号和下标。已有的正确公式、代码和价格保持原样；无法解析的表达式以原始文字显示。
+- 双语对照、纯译文和 Markdown 导出采用相同的公式修正。重新打开文章即可改善这些已有译文的显示，无需重新调用翻译 API；保留段落编号、已有译文和批注。仅在同段原文提供明确证据时修正，手动改写文字优先保留。
+- 左上角版本号完整显示为 **V1.1.2**，从程序版本自动生成。
+- 同步简体中文、繁體中文、English、日本語、한국어 README。
 
 ### 安装升级
 
-安装版可通过「设置 → 软件更新」检查并安装更新；也可从托盘退出旧版 Ai4PDF，然后运行 `Ai4PDF-1.1.1-windows-x64-setup.exe`，沿用原安装位置和已有文档库。无需卸载或重新导入 PDF。请继续使用原浏览器和原访问地址，以保留浏览器中的已保存设置。
+在「设置 → 软件更新」检查并安装，或从托盘退出旧版后运行 `Ai4PDF-1.1.2-windows-x64-setup.exe` 覆盖安装。沿用原安装目录、文档库、浏览器和访问地址，保留已有文档、译文、批注及已保存设置，无需卸载或重新导入。未勾选记住的 API Key 重启后需要重新输入。
 
-重新打开出现问题的文档，布局缓存会自动更新。手动切分的页面继续使用手动布局；如需采用新的自动布局，可在该页的「调整切分」中恢复自动并保存。
-
-安装包尚未代码签名。可使用同目录的 `SHA256SUMS.txt` 核对文件。对应应用源码、PyMuPDF / MuPDF 源码与第三方许可一并提供，沿用 AGPL-3.0 许可。
+安装包尚未代码签名；可使用本 Release 的 `SHA256SUMS.txt` 校验。安装版、便携版、对应应用及 PyMuPDF/MuPDF 源码、第三方许可一并提供，沿用 AGPL-3.0。
 
 ### English
 
-Fixes long figure labels shifting the body-column divider and merging unrelated paragraphs. Layout caches refresh while paragraph IDs, translations, annotations and manual segmentation are retained. Includes Windows script MIME fixes, browser compatibility improvements and local frontend diagnostics. Upgrade through Settings → Software update, or quit the old app and install in place, retaining the existing library and browser profile.
+Recover unambiguous inline superscripts and subscripts from PDF geometry, fix invalid Unicode LaTeX escapes, and show the full **V1.1.2** badge. Existing translations benefit in bilingual, translation-only and Markdown output without another API call. Paragraph IDs, stored translations, annotations and manual edits are preserved. Upgrade from Settings or quit the app and install in place, keeping the existing library and browser profile.
 
 ### 繁體中文
 
-修正跨欄圖中的說明文字干擾正文分欄，保留既有譯文、註解及手動切分；改善瀏覽器相容性並新增啟動診斷。可從設定檢查更新，或結束舊版後覆蓋安裝，沿用原文件庫及瀏覽器。
+根據 PDF 字型及基線恢復可確定的行內上下標，修正無效的 Unicode LaTeX 轉義，並完整顯示 **V1.1.2**。雙語、純譯文及 Markdown 匯出共用修正，既有譯文無須重譯。保留文件庫、譯文、註解及手動調整；可從設定更新或退出舊版後覆蓋安裝。
 
 ### 日本語
 
-図のラベルが本文の段組みを誤判定させる問題を修正。既存の翻訳・注釈・手動分割を保持し、ブラウザー互換性と起動診断も改善しました。設定から更新するか、旧版を終了して上書きインストールし、同じライブラリとブラウザーを使用してください。
+PDF の位置情報から確実に判定できる上付き・下付き文字を復元し、不正な Unicode LaTeX エスケープを修正。バージョンを **V1.1.2** と完全に表示します。対訳、翻訳のみ、Markdown 出力に適用し、既存の翻訳を再翻訳する必要はありません。翻訳・注釈・手動編集を保持して更新できます。
 
 ### 한국어
 
-그림 속 설명 때문에 본문 열과 문단이 합쳐지는 문제를 수정했습니다. 기존 번역·주석·수동 분할을 유지하며 브라우저 호환성과 시작 진단을 개선했습니다. 설정에서 업데이트하거나 이전 버전을 종료하고 기존 위치에 설치하세요. 같은 라이브러리와 브라우저를 사용하세요.
+PDF 위치 정보로 확실히 판별할 수 있는 위·아래 첨자를 복원하고 잘못된 Unicode LaTeX 이스케이프를 수정했습니다. 버전은 **V1.1.2**로 표시합니다. 대조 보기, 번역만 보기와 Markdown 내보내기에 적용하며 기존 번역을 다시 요청할 필요가 없습니다. 번역·주석·수동 편집을 유지하며 설정에서 업데이트하거나 덮어 설치할 수 있습니다.

@@ -169,10 +169,19 @@ def main(executable, browser_check=False):
                         return element.querySelectorAll('.katex').length;
                     }""")
                     assert math == 1
+                    translated_math = page.evaluate(r"""async () => {
+                        const {renderTranslationMath} = await import('/static/translation-math.js');
+                        const element = document.createElement('div');
+                        renderTranslationMath(element, 'm2, Gb, \\(\\▽h\\)', [
+                            {plain:'m2',tex:'m^{2}'}, {plain:'Gb',tex:'G_{b}'},
+                            {plain:'▽h',tex:'\\triangledown_{h}'}]);
+                        return [...element.querySelectorAll('annotation')].map(node=>node.textContent);
+                    }""")
+                    assert translated_math == ['m^{2}', 'G_{b}', r'\triangledown_{h}']
                     page.locator('#translated-tab').click()
                     expect(page.locator('.translated-page')).to_have_count(3)
                     assert page.locator('.original-text:visible').count()==0
-                    expect(page.locator('.version-tag')).to_have_text('V'+'.'.join(VERSION.split('.')[:2]))
+                    expect(page.locator('.version-tag')).to_have_text('V'+VERSION)
                     assert not errors, errors
                     page.screenshot(path=str(ROOT / 'tmp' / 'release-browser-check.png'))
                     assert 'Frontend ready:' in (home / 'logs/desktop.log').read_text(encoding='utf-8')
