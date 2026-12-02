@@ -507,8 +507,10 @@ function setTranslationCollapsed(p,collapsed){
 function paragraphCard(p,original=true) {
   const card=document.createElement('article');card.className='paragraph';card.id=`para-${p.id}`;
   card.dataset.paragraphId=p.id;
+  if(p.headingLevel)card.dataset.headingLevel=p.headingLevel;
   card.innerHTML=`<div class="paragraph-meta"><span>${original?'原文':'译文'}</span><button class="source-page">第 ${p.page} 页 ↗</button><button type="button" class="translation-toggle" aria-controls="translation-${p.id}" aria-expanded="true">折叠</button><button class="retry">翻译此段</button></div><div class="original-text"></div><div id="translation-${p.id}" class="translated-text pending">待翻译</div>`;
   card.querySelector('.original-text').textContent=p.translationSource || p.text;
+  if(p.structured)renderTranslationMath(card.querySelector('.original-text'),p.translationSource||p.text);
   references.decorate(card.querySelector('.original-text'));
   card.querySelector('.original-text').hidden=!original;
   card.querySelector('.source-page').onclick=()=>{const r=paragraphRect(p,doc);goDestination({page:p.page,x:r[0],y:r[1]});};
@@ -623,7 +625,8 @@ function renderParagraphs(preserve=true) {
 function updateParagraph(p,error='') {
   const el=$(`#para-${p.id} .translated-text`);if(!el)return;
   const text=translationValue(p),oldText=doc.state.translations[translationKey(p)];
-  el.textContent=error || text || (oldText?'原段落混有非正文内容，请重新翻译正文。':p.manual?'手动调整段落 · 待翻译':'待翻译');
+  const repaired=p.structured&&p.sourceParagraphIds?.some(id=>doc.state.translations[translationKey({id})]);
+  el.textContent=error || text || (repaired?'已修复段落与公式，请重新翻译此段。':oldText?'原段落混有非正文内容，请重新翻译正文。':p.manual?'手动调整段落 · 待翻译':'待翻译');
   if(text&&!error)renderTranslationMath(el,text,p.inlineMath);
   el.classList.toggle('pending',!text&&!error);el.classList.toggle('failed',!!error);
   references.decorate(el);drawTranslationAnnotations(el);bilingualResizeObserver.observe(el);

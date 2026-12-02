@@ -8,7 +8,7 @@ import pymupdf as fitz
 from pdf_geometry import visible_drawings, infer_gutter
 from translation_visuals import build_visuals
 
-VERSION = 10
+VERSION = 11
 
 
 def merged_intervals(intervals):
@@ -71,7 +71,11 @@ def build_layout(pdf, stored, fresh, protected_pages=()):
                 hits = page.search_for(p['text'][:100])
                 if hits:
                     p['bbox'] = list(displayed(hits[0]))
-        for b in page.get_text('blocks'):
+        if any(p.get('structured') for p in paragraphs):
+            text_boxes=[line['bbox'] for block in page.get_text('dict',flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks'] for line in block.get('lines',[])]
+        else:
+            text_boxes=[b[:4] for b in page.get_text('blocks')]
+        for b in text_boxes:
             rect = displayed(b[:4])
             # A vertical margin stamp must not merge an entire page into one slice.
             if rect.height > bounds.height*.3 and rect.width < rect.height*.15 and (rect.x1 < bounds.width*.1 or rect.x0 > bounds.width*.9):

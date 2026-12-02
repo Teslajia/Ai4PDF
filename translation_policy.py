@@ -12,7 +12,7 @@ from table_regions import TABLE_CAPTION, captioned_tables
 from figure_regions import CAPTION, figure_regions
 from inline_math import inline_math
 
-VERSION = 7
+VERSION = 8
 MATH_FONT = re.compile(r'(?:CMMI|CMSY|CMEX|MSAM|MSBM|MATH|SYMBOL|MTEX|STIX.*(?:SY|EX))', re.I)
 EQUATION_NUMBER = re.compile(r'^\s*[（(]\s*\d{1,3}[a-z]?\s*[）)]\s*[,.;]?\s*$', re.I)
 
@@ -219,7 +219,7 @@ def page_policy(page):
     equations = union_regions([line['bbox'] for line in lines if kinds[line_key(line)] == 'formula'], 35, 8, gutter)
     for line in lines:
         key = line_key(line); text = key[1]; r = fitz.Rect(line['bbox'])
-        short_fragment = bool(re.fullmatch(r'[\d\W_]{1,12}|[A-Za-z]{1,4}|otherwise', text))
+        short_fragment = bool(re.fullmatch(r'[\d\W_]{1,12}|[A-Za-z]{1,4}|[ˆ¯ˇ˘˙¨˜ˉ]+|otherwise', text))
         equation_number = EQUATION_NUMBER.fullmatch(text) and any(same_column(r,eq) and near(r,eq,bounds.width*.4,5) for eq in equations)
         inline = any(same_column(r,b) and min(r.y1,b.y1)-max(r.y0,b.y0) > min(r.height,b.height)*.2 and near(r,b,22,0)
                      for prose in prose_lines if prose is not line for b in [fitz.Rect(prose['bbox'])])
@@ -271,4 +271,7 @@ def build_policy(pdf, stored, fresh):
                 'translationSourceHash':hashlib.sha256(source.encode()).hexdigest(),
                 'inlineMath':inline_math([line for line in matched if kinds.get(line_key(line),'text') not in skip_kinds], source) if translatable else [],
             }
+    from structured_text import structured_paragraphs
+    enriched=[p|result['paragraphs'][p['id']] for p in stored]
+    result['structuredParagraphs']=structured_paragraphs(pdf,enriched,fresh,analyses)
     return result

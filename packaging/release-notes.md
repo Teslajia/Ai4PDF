@@ -1,31 +1,49 @@
-## Ai4PDF v1.1.2 · PDF_AI助手
+## Ai4PDF v1.1.3 · PDF_AI助手
 
 ### 修复内容
 
-- 改善译文中的行内公式：根据 PDF 字体、字号及基线位置恢复可确定的上下标，避免 `m²`、`G_b` 变成 `m2`、`Gb`。
-- 修正无效的 Unicode LaTeX 转义，保留原文的三角/梯度符号和下标。已有的正确公式、代码和价格保持原样；无法解析的表达式以原始文字显示。
-- 双语对照、纯译文和 Markdown 导出采用相同的公式修正。重新打开文章即可改善这些已有译文的显示，无需重新调用翻译 API；保留段落编号、已有译文和批注。仅在同段原文提供明确证据时修正，手动改写文字优先保留。
-- 左上角版本号完整显示为 **V1.1.2**，从程序版本自动生成。
-- 同步简体中文、繁體中文、English、日本語、한국어 README。
+- 重建被 PDF 文字层拆散的行内分式、连续上下标及帽符号。例如 `M ∈ R^{H/s × W/s × C}` 保持在完整正文段落内，避免分别翻译 `H`、`s × W` 等碎片。
+- 分开章节标题与正文，保留跨行标题和标题层级；双栏文字保持各自的阅读顺序。
+- 重建公式使用占位符保护，翻译后原样还原。遗漏、重复公式时提示重试，不覆盖已保存的译文。
+- 修复斜体 `et al.` 的公式误判，以及独立公式帽符号被单独翻译的问题。
+- 同步五种语言 README，左上角显示完整版本号 **V1.1.3**。
 
-### 安装升级
+### 安装升级与已有文章
 
-在「设置 → 软件更新」检查并安装，或从托盘退出旧版后运行 `Ai4PDF-1.1.2-windows-x64-setup.exe` 覆盖安装。沿用原安装目录、文档库、浏览器和访问地址，保留已有文档、译文、批注及已保存设置，无需卸载或重新导入。未勾选记住的 API Key 重启后需要重新输入。
+在「设置 → 软件更新」检查更新，或退出旧版后运行 `Ai4PDF-1.1.3-windows-x64-setup.exe` 覆盖安装，无需卸载。继续使用原文档库、浏览器与访问地址，可保留文档、译文、批注及已保存设置。
 
-安装包尚未代码签名；可使用本 Release 的 `SHA256SUMS.txt` 校验。安装版、便携版、对应应用及 PyMuPDF/MuPDF 源码、第三方许可一并提供，沿用 AGPL-3.0。
+**重新打开文章后，切分改变的段落需要重新翻译，页面会显示提示。** 未改变的译文继续复用；旧译文不删除，旧译文批注可在批注列表查看。手动编辑过的页面保持原设置；如需采用新识别，请在「调整切分」中恢复自动并保存。未勾选记住的 API Key 重启后需重新输入。
 
-### English
+识别基于 PDF 文字层和几何信息，不保证处理所有复杂公式；仍可手动修正。安装包尚未代码签名，提供 SHA256 校验、应用及对应 PyMuPDF/MuPDF 源码和第三方许可，沿用 AGPL-3.0。
 
-Recover unambiguous inline superscripts and subscripts from PDF geometry, fix invalid Unicode LaTeX escapes, and show the full **V1.1.2** badge. Existing translations benefit in bilingual, translation-only and Markdown output without another API call. Paragraph IDs, stored translations, annotations and manual edits are preserved. Upgrade from Settings or quit the app and install in place, keeping the existing library and browser profile.
+## What's new in v1.1.3
 
-### 繁體中文
+- **Complex inline math:** use glyph positions and fraction bars to reunite detached numerators, denominators, compound scripts and accents with their body text. Expressions such as `M ∈ R^{H/s × W/s × C}` stay in one paragraph.
+- **Headings and prose:** separate section headings from body text, retain wrapped headings, and show heading hierarchy in translations without crossing body columns.
+- **Protected formulas:** restored formulas are replaced with placeholders during translation and reinstated afterward. Missing or duplicated formulas cause an explicit error instead of saving an incomplete translation. Italic `et al.` and detached display-equation accents no longer become spurious math/prose.
 
-根據 PDF 字型及基線恢復可確定的行內上下標，修正無效的 Unicode LaTeX 轉義，並完整顯示 **V1.1.2**。雙語、純譯文及 Markdown 匯出共用修正，既有譯文無須重譯。保留文件庫、譯文、註解及手動調整；可從設定更新或退出舊版後覆蓋安裝。
+Reopen the document after updating. **Paragraphs whose segmentation changes need translating again** and display a notice; unchanged translations are reused. Original PDFs, saved translations, annotations and manual layouts remain stored. Notes on older translations remain available in the annotation list. Manually edited pages keep their layout; restore automatic segmentation in the layout editor to apply the new recognition. See the [v1.1.3 release](https://github.com/Teslajia/Ai4PDF/releases/tag/v1.1.3).
 
-### 日本語
+## v1.1.3 更新
 
-PDF の位置情報から確実に判定できる上付き・下付き文字を復元し、不正な Unicode LaTeX エスケープを修正。バージョンを **V1.1.2** と完全に表示します。対訳、翻訳のみ、Markdown 出力に適用し、既存の翻訳を再翻訳する必要はありません。翻訳・注釈・手動編集を保持して更新できます。
+- **複雜行內公式：** 結合字元位置與分數線，將分散的分子、分母、連續上下標及帽符號歸回所屬正文行，例如 `M ∈ R^{H/s × W/s × C}` 不再拆成多個待譯段落。
+- **標題與正文：** 分開混在同一文字區塊的章節標題與正文，保留跨行標題，並在譯文呈現標題層級；雙欄正文維持各自順序。
+- **公式保護：** 翻譯時以占位符保護重建公式，完成後還原；模型遺漏或重複公式時明確提示，不儲存殘缺結果。避免將斜體 `et al.` 或獨立公式的帽符號誤作待譯文字。
 
-### 한국어
+更新後重新開啟文章即可刷新識別。**切分改變的段落需要重新翻譯**，頁面會顯示提示；未改變的譯文繼續使用。原始 PDF、舊譯文、註解與手動切分保留，舊譯文註解仍可在註解清單查看。手動編輯過的頁面維持原設定；如需套用新識別，可在切分編輯器恢復自動並儲存。詳見 [v1.1.3 Release](https://github.com/Teslajia/Ai4PDF/releases/tag/v1.1.3)。
 
-PDF 위치 정보로 확실히 판별할 수 있는 위·아래 첨자를 복원하고 잘못된 Unicode LaTeX 이스케이프를 수정했습니다. 버전은 **V1.1.2**로 표시합니다. 대조 보기, 번역만 보기와 Markdown 내보내기에 적용하며 기존 번역을 다시 요청할 필요가 없습니다. 번역·주석·수동 편집을 유지하며 설정에서 업데이트하거나 덮어 설치할 수 있습니다.
+## v1.1.3 の更新
+
+- **複雑なインライン数式：** 文字位置と分数線から、分離した分子・分母・連続する添字・アクセントを本文の行に戻します。`M ∈ R^{H/s × W/s × C}` のような式が複数の翻訳段落に分かれる問題を改善しました。
+- **見出しと本文：** 同じテキストブロック内の節見出しを本文から分離し、折り返された見出しと見出しの階層を保持します。段組みの本文を混ぜません。
+- **数式の保護：** 復元した数式は翻訳中にプレースホルダーで保護し、完了後に元へ戻します。欠落や重複があればエラーを表示し、不完全な翻訳を保存しません。斜体の `et al.` や独立数式のアクセントの誤認識も修正しました。
+
+更新後に文書を開き直してください。**分割が変わった段落には再翻訳が必要**で、画面に案内を表示します。変更のない翻訳は再利用します。元 PDF、既存の翻訳・注釈・手動レイアウトは保持し、旧訳文の注釈は注釈一覧で確認できます。手動編集したページに新しい認識を適用するには、分割編集画面で自動分割に戻して保存してください。[v1.1.3 Release](https://github.com/Teslajia/Ai4PDF/releases/tag/v1.1.3) を参照してください。
+
+## v1.1.3 업데이트
+
+- **복잡한 인라인 수식:** 문자 위치와 분수선을 이용해 분리된 분자·분모·연속 첨자·악센트를 원래 본문 줄로 복원합니다. `M ∈ R^{H/s × W/s × C}` 같은 수식이 여러 번역 문단으로 나뉘는 문제를 개선했습니다.
+- **제목과 본문:** 같은 텍스트 블록에 섞인 절 제목을 본문에서 분리하고, 여러 줄 제목과 제목 계층을 유지합니다. 서로 다른 단의 본문은 섞지 않습니다.
+- **수식 보호:** 복원한 수식은 번역 중 자리표시자로 보호하고 번역 후 되돌립니다. 모델이 수식을 누락하거나 중복하면 오류를 알리고 불완전한 결과를 저장하지 않습니다. 기울임꼴 `et al.`과 독립 수식 악센트의 오인식도 수정했습니다.
+
+업데이트 후 문서를 다시 여세요. **분할이 바뀐 문단은 다시 번역해야 하며** 화면에 안내가 표시됩니다. 바뀌지 않은 번역은 재사용합니다. 원본 PDF, 기존 번역·주석·수동 레이아웃은 유지하고, 이전 번역의 주석은 주석 목록에서 확인할 수 있습니다. 수동 편집 페이지에 새 인식을 적용하려면 분할 편집 화면에서 자동 분할로 복원한 뒤 저장하세요. [v1.1.3 Release](https://github.com/Teslajia/Ai4PDF/releases/tag/v1.1.3)를 참고하세요.

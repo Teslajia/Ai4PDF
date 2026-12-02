@@ -40,6 +40,14 @@ Interface and translation targets support **Simplified Chinese, Traditional Chin
 
 Original regions have an overlaid PDF text layer for selection and copying. The bilingual view preserves original PDF content and inserts web text translations; it does not create a newly typeset bilingual PDF.
 
+## What's new in v1.1.3
+
+- **Complex inline math:** use glyph positions and fraction bars to reunite detached numerators, denominators, compound scripts and accents with their body text. Expressions such as `M ∈ R^{H/s × W/s × C}` stay in one paragraph.
+- **Headings and prose:** separate section headings from body text, retain wrapped headings, and show heading hierarchy in translations without crossing body columns.
+- **Protected formulas:** restored formulas are replaced with placeholders during translation and reinstated afterward. Missing or duplicated formulas cause an explicit error instead of saving an incomplete translation. Italic `et al.` and detached display-equation accents no longer become spurious math/prose.
+
+Reopen the document after updating. **Paragraphs whose segmentation changes need translating again** and display a notice; unchanged translations are reused. Original PDFs, saved translations, annotations and manual layouts remain stored. Notes on older translations remain available in the annotation list. Manually edited pages keep their layout; restore automatic segmentation in the layout editor to apply the new recognition. See the [v1.1.3 release](https://github.com/Teslajia/Ai4PDF/releases/tag/v1.1.3).
+
 ## What's new in v1.1.2
 
 - **Translation math formatting:** recover unambiguous inline subscripts and superscripts using PDF font and baseline geometry. Fixes flattened expressions such as `m²` → `m2` and invalid Unicode LaTeX escapes. Bilingual, translation-only and Markdown views share the correction; existing translations improve on reopening without translating the whole paper again.
@@ -71,7 +79,7 @@ Views share saved translations and annotations; switching does not trigger extra
 ### Windows 10 / 11, x64
 
 1. Open the [latest Release](https://github.com/Teslajia/Ai4PDF/releases/latest).
-2. Download and run `Ai4PDF-1.1.2-windows-x64-setup.exe`.
+2. Download and run `Ai4PDF-1.1.3-windows-x64-setup.exe`.
 3. Choose application and library folders. Select an empty folder or an existing Ai4PDF library.
 4. Start Ai4PDF. Your browser opens `http://127.0.0.1:8765/`.
 

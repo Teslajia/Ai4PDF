@@ -7,3 +7,7 @@
 .translated-text .translation-math.display{display:block;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:3px 0}
 .translated-text .translation-math.display .katex-display{margin:.65em 0;text-align:left}
 .translated-text .math-fallback{white-space:pre-wrap;overflow-wrap:anywhere}
+.paragraph[data-heading-level] .translated-text:not(.pending):not(.failed){font-weight:600;line-height:1.5}
+.paragraph[data-heading-level="2"] .translated-text:not(.pending):not(.failed){font-size:1.3em}
+.paragraph[data-heading-level="3"] .translated-text:not(.pending):not(.failed){font-size:1.15em}
+.original-text .translation-math .katex{overflow-wrap:normal;word-break:normal}

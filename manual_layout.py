@@ -165,10 +165,11 @@ def walk(node):
 
 def apply_document(d,manual):
     pages=manual.get('pages',{})
-    if pages:
+    automatic=d.get('automaticParagraphs',d['paragraphs'])
+    if pages or automatic!=d['paragraphs']:
         by_page=defaultdict(list)
-        for p in d['paragraphs']:by_page[p['page']].append(p)
-        current={p['id']:p for p in d['paragraphs']}
+        for p in automatic:by_page[p['page']].append(p)
+        current={p['id']:p for p in d['paragraphs']+automatic}
         # Geometry-only manual edits retain original IDs. Refresh their policy
         # from the current detector, while preserving explicit custom text/skip.
         d['translationParagraphs']=[

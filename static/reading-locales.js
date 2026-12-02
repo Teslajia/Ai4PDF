@@ -1,4 +1,6 @@
 export const readingMessages=[
+ ['已修复段落与公式，请重新翻译此段。','已修復段落與公式，請重新翻譯此段。','문단과 수식을 복원했습니다. 이 문단을 다시 번역하세요.','段落と数式を修復しました。この段落を再翻訳してください。','Paragraph and formulas repaired. Translate this paragraph again.'],
+ ['翻译未完整保留公式，请重新翻译此段或更换模型。','翻譯未完整保留公式，請重新翻譯此段或更換模型。','번역에서 수식이 누락되었습니다. 이 문단을 다시 번역하거나 모델을 변경하세요.','翻訳で数式が保持されませんでした。再翻訳するかモデルを変更してください。','The translation did not preserve all formulas. Retry this paragraph or choose another model.'],
  ['译文中保留原图、表格和独立公式，可放大查看；沿用双语对照的译文和批注。','譯文中保留原圖、表格與獨立公式，可放大檢視；沿用雙語對照的譯文與註解。','번역에 원본 그림, 표, 독립 수식을 포함하며 확대할 수 있습니다. 대조 보기의 번역과 주석을 함께 사용합니다.','訳文に元の図・表・独立した数式を表示し、拡大できます。対訳の翻訳と注釈を共有します。','Includes original figures, tables and display equations with a larger preview. Shares translations and annotations with the bilingual view.'],
  ['第 {page} 页 · {kind}','第 {page} 頁 · {kind}','{page}페이지 · {kind}','{page} ページ · {kind}','Page {page} · {kind}'],
  ['表格','表格','표','表','Table'],
