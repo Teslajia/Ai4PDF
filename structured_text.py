@@ -62,7 +62,12 @@ def visual_rows(lines,size,gutter):
         options=[]
         for row in seeds:
             b=rect(row['lines']);y=row['baseline']
-            if (row['column']==col and y-size*1.25<=box.y0 and box.y1<=y+size*.55
+            # A spanning prose row owns scripts inside its horizontal extent,
+            # even when their small boxes fall on one side of an inferred gutter.
+            # Keep separate column rows isolated; do not extend a spanning row
+            # sideways to capture neighboring text.
+            same_row_column=row['column']==col or (row['column']==-1 and b.x0<=box.x0 and box.x1<=b.x1+.5)
+            if (same_row_column and y-size*1.25<=box.y0 and box.y1<=y+size*.55
                     and box.x0>=b.x0-size*.5 and box.x1<=b.x1+size*2):
                 options.append((abs((box.y0+box.y1)/2-(y-size*.35)),row))
         if options:min(options,key=lambda item:item[0])[1]['lines'].append(line)

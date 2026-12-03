@@ -46,6 +46,94 @@ def upload(client,two_columns=False):
     return d,f"/api/documents/{d['id']}"
 
 
+def spanning_fraction_pdf(size=10):
+    pdf=fitz.open();scale=size/10;page=pdf.new_page(width=600*scale,height=800*scale)
+    def text(x,y,value,font='tiro',ratio=1):
+        page.insert_text((x*scale,y*scale),value,fontname=font,fontsize=size*ratio)
+    # Short independent paragraphs establish a gutter. The later full-width
+    # prose must still own a fraction at its right margin, across that gutter.
+    text(45,80,'Left column describes another independent method.')
+    text(330,100,'Right column explains a different independent method.')
+    text(45,200,'The normalization procedure scales the input using the inverse of the covariance matrix')
+    text(399,200,'V','tiit')
+    text(406,196.4,'-','symb',.7)
+    text(413,193.7,'1','tiit',.5)
+    page.draw_line((413*scale,194.7*scale),(416*scale,194.7*scale),width=.3*scale)
+    text(413,198.8,'2','tiit',.5)
+    text(45,211,'to preserve the variance across all principal components of the original input.')
+    text(45,245,'A separate paragraph explains the subsequent independent operation.')
+    data=pdf.tobytes();pdf.close();return data
+
+
+@pytest.mark.parametrize('size',[8,10,12])
+def test_fraction_on_spanning_row_is_not_split_at_gutter(client,size):
+    d=client.post('/api/documents',data={'file':(io.BytesIO(spanning_fraction_pdf(size)),'spanning.pdf')}).json
+    ps=d['translationParagraphs'];body=next(p for p in ps if 'The normalization procedure' in p['text'])
+    assert body.get('structured')
+    assert r'V^{-\frac{1}{2}}' in body['translationSource']
+    assert 'to preserve the variance' in body['text']
+    assert len(body['sourceParagraphIds'])==2
+    assert all(s not in body['text'] for s in ('Left column','Right column','A separate paragraph'))
+    assert not any(p['id'] in body['sourceParagraphIds'] for p in ps)
+    layout=client.get(f"/api/documents/{d['id']}/layout").json
+    ids=[pid for page in layout['pages'] for row in page['rows'] for column in row['columns'] for tile in column for pid in tile['paragraphIds']]
+    assert ids.count(body['id'])==1
+
+
+def test_spanning_row_does_not_capture_outside_scripts_or_merge_columns():
+    from structured_text import raw_lines,visual_rows,plain
+    with fitz.open() as pdf:
+        page=pdf.new_page(width=600,height=800)
+        page.insert_text((45,100),'A full width sentence describes a normalization procedure with an inline expression.',fontname='tiro',fontsize=10)
+        # Both sides of a full-width row are eligible, but not its outside margin
+        # or another line. These are geometry checks, not equation-name rules.
+        for x,y,label in ((60,96,'1'),(380,96,'2'),(20,96,'3'),(380,76,'4')):
+            page.insert_text((x,y),label,fontname='tiit',fontsize=5)
+        left='A left column explanation ends near the gutter.'
+        page.insert_text((294-fitz.get_text_length(left,fontname='tiro',fontsize=10),200),left,fontname='tiro',fontsize=10)
+        page.insert_text((330,200),'A separate right column explanation.',fontname='tiro',fontsize=10)
+        page.insert_text((304,196),'5',fontname='tiit',fontsize=5)
+        rows=visual_rows(raw_lines(page),10,300)
+        full=next(row for row in rows if any('full width' in plain(line) for line in row['lines']))
+        assert {plain(line) for line in full['lines'] if len(plain(line))==1}=={'1','2'}
+        left=next(row for row in rows if any('left column' in plain(line) for line in row['lines']))
+        right=next(row for row in rows if any('right column' in plain(line) for line in row['lines']))
+        assert left is not right and left['column']==0 and right['column']==1
+        assert all(plain(line)!='5' for row in (left,right) for line in row['lines'])
+
+
+@pytest.mark.parametrize('skip',[False,True])
+def test_refresh_old_policy_preserves_records_and_manual_edits(client,skip):
+    d=client.post('/api/documents',data={'file':(io.BytesIO(spanning_fraction_pdf()),'spanning.pdf')}).json
+    base=f"/api/documents/{d['id']}";folder=server.folder(d['id'])
+    body=next(p for p in d['translationParagraphs'] if 'The normalization procedure' in p['text'])
+    old_id=body['sourceParagraphIds'][0]
+    state=server.state(d['id']);state['translations']['简体中文:'+old_id]='Saved partial translation'
+    state['annotations']=[{'id':'old-note','paragraphId':old_id,'note':'Keep my annotation'}]
+    server.write_json(folder/'state.json',state)
+    cache=json.loads((folder/'translation-policy.json').read_text(encoding='utf-8'))
+    cache['version']=9;cache['structuredParagraphs']=d['paragraphs']
+    server.write_json(folder/'translation-policy.json',cache)
+    before={name:(folder/name).read_bytes() for name in ('original.pdf','document.json','state.json')}
+    refreshed=client.get(base).json
+    assert body in refreshed['translationParagraphs']
+    assert all((folder/name).read_bytes()==value for name,value in before.items())
+    edit=client.get(base+'/layout/pages/1').json
+    line=next(line for line in edit['lines'] if line['paragraphId']==body['id'])
+    x=(line['rect'][0]+line['rect'][2])/2;y=(line['rect'][1]+line['rect'][3])/2
+    block=next(b for b in edit['blocks'] if b['rect'][0]<=x<b['rect'][2] and b['rect'][1]<=y<b['rect'][3])
+    block['text']='My explicitly edited paragraph';block['skip']=skip;block['regroup']=True
+    saved=client.put(base+'/layout/pages/1',json={'revision':edit['revision'],'blocks':edit['blocks']})
+    assert saved.status_code==200,saved.json
+    manual=(folder/'manual-layout.json').read_bytes()
+    cache=json.loads((folder/'translation-policy.json').read_text(encoding='utf-8'));cache['version']=9
+    server.write_json(folder/'translation-policy.json',cache)
+    reopened=client.get(base).json
+    assert any(p['translationSource']=='My explicitly edited paragraph' for p in reopened['translationParagraphs']) is not skip
+    assert (folder/'manual-layout.json').read_bytes()==manual
+    assert all((folder/name).read_bytes()==value for name,value in before.items())
+
+
 @pytest.mark.parametrize('two_columns',[False,True])
 def test_inline_fractions_are_whole_and_headings_separate_without_losing_prose(client,two_columns):
     d,base=upload(client,two_columns)

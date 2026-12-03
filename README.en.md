@@ -40,6 +40,13 @@ Interface and translation targets support **Simplified Chinese, Traditional Chin
 
 Original regions have an overlaid PDF text layer for selection and copying. The bilingual view preserves original PDF content and inserts web text translations; it does not create a newly typeset bilingual PDF.
 
+## What's new in v1.1.6
+
+- **Fix paragraph splits at fractional exponents:** full-width prose lines now associate small inline symbols using their own bounds and baseline. A denominator in `V^{-1/2}` no longer gets assigned to another column and splits the paragraph. Actual neighboring columns and paragraphs remain separate.
+- **Preserve existing data:** reopening a document refreshes recognition caches while retaining original PDFs, saved translations, annotations and manual layouts. Only paragraphs whose grouping changed need retranslation; other translations remain reusable.
+
+Update through Settings → Software update or install over your existing version. The fix uses general geometry rules, without paper-name or page-number exceptions. See the [v1.1.6 release](https://github.com/Teslajia/Ai4PDF/releases/tag/v1.1.6).
+
 ## What's new in v1.1.5
 
 - **Fix false formula-validation failures:** adjacent inline formulas, formulas touching prose and two-digit formula IDs now restore correctly, even when their placeholders are joined together.
@@ -95,7 +102,7 @@ Views share saved translations and annotations; switching does not trigger extra
 ### Windows 10 / 11, x64
 
 1. Open the [latest Release](https://github.com/Teslajia/Ai4PDF/releases/latest).
-2. Download and run `Ai4PDF-1.1.5-windows-x64-setup.exe`.
+2. Download and run `Ai4PDF-1.1.6-windows-x64-setup.exe`.
 3. Choose application and library folders. Select an empty folder or an existing Ai4PDF library.
 4. Start Ai4PDF. Your browser opens `http://127.0.0.1:8765/`.
 
