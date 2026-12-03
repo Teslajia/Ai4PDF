@@ -3,7 +3,7 @@
 This is a derived reading/translation view. It never rewrites document.json or
 state.json, and never assigns an old translation to a changed paragraph.
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
 from hashlib import sha256
 import re
 import secrets
@@ -247,14 +247,18 @@ def protect_formulas(source):
 
 
 def restore_formulas(text,formulas):
-    patterns={token:re.compile(r'(?<![A-Za-z0-9_])'+re.escape(token)+r'(?![A-Za-z0-9_])') for token in formulas}
-    if any(len(pattern.findall(text))!=1 for pattern in patterns.values()):
+    if not formulas:return text
+    # These markers are a protocol, not words. Adjacent formulas (and formulas
+    # touching prose) need no word boundary. Read the full numeric ID greedily
+    # so marker 1 cannot accidentally match marker 10.
+    marker=r'AI4PDF_MATH_[a-f0-9]{12}_[0-9]+(?![0-9_]|\\_)'
+    escaped=r'AI4PDF(?:\\)?_MATH(?:\\)?_[a-f0-9]{12}(?:\\)?_[0-9]+(?![0-9_]|\\_)'
+    text=re.sub(escaped,lambda match:match[0].replace(r'\_','_'),text)
+    if Counter(re.findall(marker,text))!=Counter({token:1 for token in formulas}):
         raise ValueError('翻译未完整保留公式，请重新翻译此段或更换模型。')
-    for token,formula in formulas.items():
-        # Some models wrap a placeholder in math despite the instruction. Remove
-        # only an exact standalone wrapper, not delimiters around other content.
-        escaped=re.escape(token)
-        for left,right in ((r'\(',r'\)'),('$','$'),('`','`')):
-            text=re.sub(re.escape(left)+r'\s*'+escaped+r'\s*'+re.escape(right),lambda _:token,text)
-        text=patterns[token].sub(lambda _:formula,text)
-    return text
+    # Strip formatting only when its entire content is one or more validated
+    # markers. Leave surrounding prose, code and unrelated math untouched.
+    content=r'\s*(?:(?:'+marker+r')\s*)+'
+    for left,right in ((r'\(',r'\)'),(r'\[',r'\]'),('$$','$$'),('$','$'),('`','`')):
+        text=re.sub(re.escape(left)+'('+content+')'+re.escape(right),lambda match:match[1],text)
+    return re.sub(marker,lambda match:formulas[match[0]],text)

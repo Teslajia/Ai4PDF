@@ -11,7 +11,7 @@ from structured_text import protect_formulas,restore_formulas
 from test_app import client
 
 
-def fraction_pdf(two_columns=False):
+def fraction_pdf(two_columns=False,adjacent_formula=False):
     pdf=fitz.open();p=pdf.new_page(width=600,height=800)
     # Number/title in separate spans; the two physical headings must not be prose.
     p.insert_text((45,90),'3',fontname='tibo',fontsize=14)
@@ -31,7 +31,8 @@ def fraction_pdf(two_columns=False):
     p.draw_line((67,132.7),(72,132.7),width=.3)
     p.insert_text((74,134.4),'×',fontname='tiro',fontsize=7)
     p.insert_text((80,134.4),'C',fontname='tiit',fontsize=7)
-    p.insert_text((92,138),'and predicts a high resolution output image.',fontname='tiro',fontsize=10)
+    if adjacent_formula:p.insert_text((105,138),'Q',fontname='tiit',fontsize=10)
+    p.insert_text((120 if adjacent_formula else 92,138),'and predicts a high resolution output image.',fontname='tiro',fontsize=10)
     p.insert_text((45,151),'The spectral information and spatial details remain consistent.',fontname='tiro',fontsize=10)
     # A nearby independent sentence must not be merged into this paragraph.
     p.insert_text((45,190),'Another paragraph explains the next stage of the method.',fontname='tiro',fontsize=10)
@@ -105,6 +106,52 @@ def test_formula_tokens_validate_missing_and_duplicates():
     many=' and '.join(r'\(x_{'+str(i)+r'}\)' for i in range(12))
     protected,formulas=protect_formulas(many)
     assert restore_formulas(protected,formulas)==many
+
+
+@pytest.mark.parametrize('separator',['',' ','\n',',','，'])
+def test_adjacent_formula_markers_roundtrip_without_word_boundaries(separator):
+    source='before'+separator.join(r'\(x_{'+str(i)+r'}\)' for i in range(12))+'after'
+    protected,formulas=protect_formulas(source)
+    assert restore_formulas(protected,formulas)==source
+
+
+@pytest.mark.parametrize('wrapper',[(r'\(',r'\)'),(r'\[',r'\]'),('$','$'),('$$','$$'),('`','`')])
+def test_adjacent_markers_allow_harmless_markdown_formatting(wrapper):
+    source=r'\(x_t=(1-t)x_0+tx_1,\)\(t\in[0,1].\)'
+    protected,formulas=protect_formulas(source)
+    left,right=wrapper
+    output='译文 '+left+protected.replace('_',r'\_')+right+'，其他 `code_value` 保持不变。'
+    assert restore_formulas(output,formulas)=='译文 '+source+'，其他 `code_value` 保持不变。'
+
+
+def test_adjacent_markers_still_reject_missing_duplicate_and_changed_ids():
+    source=r'\(x_0\)\(x_1\)'
+    protected,formulas=protect_formulas(source);a,b=formulas
+    unknown=a.rsplit('_',1)[0]+'_99'
+    corrupted_nonce=a.replace(a.split('_')[2],'f'*12 if a.split('_')[2]!='f'*12 else '0'*12)
+    for output in (protected.replace(a,''),a+a+b,protected.replace(b,a),protected.replace(a,unknown),protected+unknown,
+                   protected.replace(a,a+'_2'),protected.replace(a,a+r'\_2'),protected.replace(a,corrupted_nonce)):
+        with pytest.raises(ValueError):restore_formulas(output,formulas)
+
+
+def test_adjacent_formulas_translate_save_and_reuse_without_changing_source(client):
+    d=client.post('/api/documents',data={'file':(io.BytesIO(fraction_pdf(adjacent_formula=True)),'adjacent.pdf')}).json
+    body=next(p for p in d['translationParagraphs'] if 'Our method' in p['text'])
+    assert r'\)\(' in body['translationSource'],body
+    base=f"/api/documents/{d['id']}";folder=server.folder(d['id'])
+    before={name:(folder/name).read_bytes() for name in ('original.pdf','document.json')}
+    def translated(_,messages):
+        tokens=re.findall(r'AI4PDF_MATH_[a-f0-9]+_\d+',messages[-1]['content'])
+        assert len(tokens)==2
+        return '完整译文 '+''.join(tokens)+'。'
+    with patch.object(server,'complete',side_effect=translated) as model:
+        first=client.post(base+'/translate',json={'paragraphId':body['id']})
+        assert first.status_code==200,first.json
+        assert first.json['text'].count(r'\(')==2 and 'AI4PDF_MATH_' not in first.json['text']
+        second=client.post(base+'/translate',json={'paragraphId':body['id']})
+        assert second.json['cached'] and second.json['text']==first.json['text']
+        assert model.call_count==1
+    assert all((folder/name).read_bytes()==value for name,value in before.items())
 
 
 def test_italic_citation_is_not_protected_as_math():
