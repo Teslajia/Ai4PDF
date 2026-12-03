@@ -81,30 +81,39 @@ def captioned_tables(page,lines):
         pass  # A malformed drawing must not prevent the page from being read.
     finally:
         page.set_rotation(rotation)
+    groups={}
     for caption in captions:
-        for body in borderless_tables(lines,caption,page.cropbox.height,page.cropbox.width):
+        c=fitz.Rect(caption['bbox']);box=fitz.Rect(c);group=[caption]
+        # Measure the whole caption before testing its distance to the table.
+        # Long captions otherwise make a directly adjacent table appear distant.
+        for line in sorted(lines,key=lambda l:l['bbox'][1]):
+            r=fitz.Rect(line['bbox']);value=text(line)
+            if line is caption or r.y0<=c.y0+.5:continue
+            if r.y0-box.y1>max(5,c.height*.6):break
+            if overlap(c,r)<.65:continue
+            if any(r.intersects(body) for body in bodies):break
+            if TABLE_CAPTION.match(value) or len(re.findall(r'[A-Za-z]{3,}|[\u3400-\u9fff]',value))<4:break
+            if abs(r.x0-c.x0)>c.height or len(group)>=14 or r.y1-c.y0>160:break
+            group.append(line);box|=r
+        groups[id(caption)]=(group,box)
+        for body in borderless_tables(lines,caption|{'bbox':list(box)},page.cropbox.height,page.cropbox.width):
             if not any((body&other).get_area()>=body.get_area()*.7 for other in bodies):bodies.append(body)
     regions=[];caption_lines=set();matched=[]
     for caption in captions:
         c=fitz.Rect(caption['bbox'])
+        group,caption_box=groups[id(caption)]
         candidates=[]
         for body in bodies:
-            gap=body.y0-c.y1 if body.y0>=c.y1 else c.y0-body.y1
+            if body in matched:continue
+            gap=body.y0-caption_box.y1 if body.y0>=caption_box.y1 else c.y0-body.y1
             if 0<=gap<=85 and overlap(c,body)>=.4:
-                candidates.append((gap,body))
+                # Measure eligibility from the complete caption, but keep the
+                # caption's first line as the association anchor. Otherwise a
+                # below-table caption may be stolen by the next table above it.
+                distance=body.y0-c.y1 if body.y0>=caption_box.y1 else gap
+                candidates.append((distance,body))
         if not candidates:continue
         _,body=min(candidates,key=lambda item:item[0])
-        group=[caption];caption_box=fitz.Rect(c)
-        # Include wrapped caption lines, on either side of a table, without
-        # absorbing the neighboring column or following body paragraph.
-        for line in sorted(lines,key=lambda line:line['bbox'][1]):
-            r=fitz.Rect(line['bbox'])
-            if line is caption or r.y0<c.y1-.5 or r.intersects(body):continue
-            if body.y0>=c.y1 and r.y1>body.y0:continue
-            if r.y0-caption_box.y1>max(5,c.height*.6) or overlap(c,r)<.65:continue
-            if TABLE_CAPTION.match(text(line)):break
-            if len(group)>=6 or r.y1-c.y0>90:break
-            group.append(line);caption_box|=r
         region=body|caption_box
         if region.get_area()>page.cropbox.get_area()*.8:continue
         regions.append({'kind':'table','bbox':list(region),'bodyBbox':list(body)})

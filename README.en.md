@@ -40,6 +40,14 @@ Interface and translation targets support **Simplified Chinese, Traditional Chin
 
 Original regions have an overlaid PDF text layer for selection and copying. The bilingual view preserves original PDF content and inserts web text translations; it does not create a newly typeset bilingual PDF.
 
+## What's new in v1.1.7
+
+- **Radicals and inline math:** font encodings, radical rules and text baselines keep `1/√2`, wrapped radicals, chained fractions and large brackets with their prose. Nested scripts in fractions are preserved; display matrices and cases no longer create fragmentary translation blocks.
+- **Complete reading flow:** image regions respect actual PDF clipping, preserving captions previously covered by invisible image areas. Long table captions stay associated with their tables, and repeated appendix headers are excluded.
+- **Existing data preserved:** general rules contain no paper-name or page-number exceptions. Reopening refreshes recognition caches while retaining original PDFs, translations, annotations and manual layouts. Only paragraphs with changed content recognition or grouping need retranslation.
+
+Update through Settings → Software update or install over the existing version. Manually edited pages keep their settings; restore automatic layout to apply new recognition there. See the [v1.1.7 release](https://github.com/Teslajia/Ai4PDF/releases/tag/v1.1.7).
+
 ## What's new in v1.1.6
 
 - **Fix paragraph splits at fractional exponents:** full-width prose lines now associate small inline symbols using their own bounds and baseline. A denominator in `V^{-1/2}` no longer gets assigned to another column and splits the paragraph. Actual neighboring columns and paragraphs remain separate.
@@ -102,7 +110,7 @@ Views share saved translations and annotations; switching does not trigger extra
 ### Windows 10 / 11, x64
 
 1. Open the [latest Release](https://github.com/Teslajia/Ai4PDF/releases/latest).
-2. Download and run `Ai4PDF-1.1.6-windows-x64-setup.exe`.
+2. Download and run `Ai4PDF-1.1.7-windows-x64-setup.exe`.
 3. Choose application and library folders. Select an empty folder or an existing Ai4PDF library.
 4. Start Ai4PDF. Your browser opens `http://127.0.0.1:8765/`.
 

@@ -15,7 +15,31 @@ from inline_math import tex_chars
 
 MATH = re.compile(r'CMMI|CMSY|CMBX|MSAM|MSBM|MATH|SYMBOL', re.I)
 SYMBOLS = {'∈':r'\in ', '×':r'\times ', '−':'-', '≤':r'\le ', '≥':r'\ge ',
-           'ℝ':r'\mathbb{R}', 'ℂ':r'\mathbb{C}', '{':r'\{', '}':r'\}'}
+           'ℝ':r'\mathbb{R}', 'ℂ':r'\mathbb{C}', '{':r'\{', '}':r'\}',
+           '∂':r'\partial ', '∆':r'\Delta ', '→':r'\to ', 'ℜ':r'\Re ', 'ℑ':r'\Im '}
+OPERATORS = re.compile(r'^(?:Var|Cov|Re|Im|lim|sin|cos|tan|log|exp|max|min)\(?$')
+
+
+def extension_glyphs(page):
+    """Decode legacy CMEX codes only when the embedded font confirms them.
+
+    A literal p is not a square root. In some Type 1 PDFs the font's Encoding
+    maps code 112 to radicalbig, while text extraction exposes that code as p.
+    Unknown fonts/encodings are deliberately left untouched.
+    """
+    result={}
+    names={'radical':'√','bracketleft':'[','bracketright':']',
+           'parenleft':'(','parenright':')','braceleft':'{','braceright':'}'}
+    for xref,_,_,name,*_ in page.get_fonts():
+        if not re.search(r'CMEX',name,re.I):continue
+        try:
+            if page.parent.xref_get_key(xref,'ToUnicode')[0]!='null':continue
+            data=page.parent.extract_font(xref)[3].split(b'currentfile eexec')[0]
+        except (ValueError,RuntimeError):continue
+        for code,glyph in re.findall(rb'dup\s+(\d+)\s+/([A-Za-z]+)\s+put',data):
+            base=re.sub(r'(?:bigg?|Bigg?)$', '',glyph.decode('ascii'))
+            if base in names:result[(name.split('+')[-1],chr(int(code)))]=names[base]
+    return result
 
 
 def plain(line):
@@ -31,6 +55,17 @@ def normalize(text):
     return re.sub(r'\s+',' ',text).strip()
 
 
+def join_rows(texts):
+    result=''
+    for text in texts:
+        tail=re.search(r'\\\(((?:(?!\\\)).)*)\\\)$',result)
+        if tail and text.startswith(r'\(') and (tail[1].count('(')>tail[1].count(')')
+                                               or re.search(r'[+=/−-]\s*$',tail[1])):
+            result=result[:-2]+text[2:]
+        else:result+='\n'+text
+    return normalize(result)
+
+
 def rect(items):
     r=fitz.Rect(items[0]['bbox'])
     for item in items[1:]:r|=fitz.Rect(item['bbox'])
@@ -38,19 +73,36 @@ def rect(items):
 
 
 def raw_lines(page):
-    result=[]
+    result=[];glyphs=extension_glyphs(page)
     for block in page.get_text('rawdict',flags=fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']:
         for line in block.get('lines',[]):
             line=dict(line,spans=[s|{'text':''.join(c['c'] for c in s['chars'])} for s in line['spans']])
+            for span in line['spans']:
+                for char in span['chars']:
+                    char['glyph']=glyphs.get((span['font'].split('+')[-1],char['c']),char['c'])
             if plain(line) and abs(line['dir'][0]-1)<.01:result.append(line)
     return result
 
 
-def visual_rows(lines,size,gutter):
+def math_bars(page):
+    return [fitz.Rect(d['rect']) for d in visible_drawings(page)
+            if d['type']=='s' and d['rect'].height<.5 and 2<d['rect'].width<page.cropbox.width*.5]
+
+
+def radical_bar(char,bars,size):
+    if char.get('glyph',char['c'])!='√':return None
+    box=fitz.Rect(char['bbox'])
+    choices=[b for b in bars if abs(b.x0-box.x1)<size*.2
+             and abs(b.y0-char['origin'][1])<size*.35]
+    return min(choices,key=lambda b:abs(b.x0-box.x1)) if choices else None
+
+
+def visual_rows(lines,size,gutter,bars=()):
     seeds=[];small=[]
     for line in lines:
         spans=[s for s in line['spans'] if s['text'].strip()]
-        main=[c for s in spans if s['size']>=size*.88 for c in s['chars'] if c['c'].strip()]
+        main=[c for s in spans if s['size']>=size*.88 for c in s['chars']
+              if c['c'].strip() and c.get('glyph',c['c'])!='√' and not re.search('CMEX',s['font'],re.I)]
         if not main:small.append(line);continue
         baseline=median(c['origin'][1] for c in main)
         col=column_of(fitz.Rect(line['bbox']),gutter)
@@ -60,6 +112,7 @@ def visual_rows(lines,size,gutter):
     for line in small:
         box=fitz.Rect(line['bbox']);col=column_of(box,gutter)
         options=[]
+        roots=[(c,radical_bar(c,bars,size)) for s in line['spans'] for c in s['chars'] if c.get('glyph',c['c'])=='√']
         for row in seeds:
             b=rect(row['lines']);y=row['baseline']
             # A spanning prose row owns scripts inside its horizontal extent,
@@ -67,29 +120,97 @@ def visual_rows(lines,size,gutter):
             # Keep separate column rows isolated; do not extend a spanning row
             # sideways to capture neighboring text.
             same_row_column=row['column']==col or (row['column']==-1 and b.x0<=box.x0 and box.x1<=b.x1+.5)
+            roof_match=any(bar is not None and bar.y0<y<bar.y0+size*1.3
+                           and b.x0<=bar.x1 and b.x1>=bar.x0 for _,bar in roots)
+            if roof_match:
+                options.append((-1,row));continue
+            if roots and any(bar is not None for _,bar in roots):continue
             if (same_row_column and y-size*1.25<=box.y0 and box.y1<=y+size*.55
                     and box.x0>=b.x0-size*.5 and box.x1<=b.x1+size*2):
                 options.append((abs((box.y0+box.y1)/2-(y-size*.35)),row))
         if options:min(options,key=lambda item:item[0])[1]['lines'].append(line)
         else:seeds.append({'baseline':box.y1,'column':col,'lines':[line]})
+    # An inferred gutter may pass through an inline expression in a full-width
+    # sentence. Bridge only a sub-character gap with explicit radical/delimiter
+    # evidence; real columns and unrelated text on the same baseline stay apart.
+    changed=True
+    while changed:
+        changed=False
+        for left in list(seeds):
+            a=rect(left['lines'])
+            for right in list(seeds):
+                b=rect(right['lines'])
+                if left is right or left['column']==right['column'] or abs(left['baseline']-right['baseline'])>=.65:continue
+                if not -.5<=b.x0-a.x1<=size*.95:continue
+                bridge=any((c.get('glyph',c['c'])=='√' or c.get('glyph',c['c'])!=c['c'])
+                           and a.x1-size<=c['bbox'][0]<=b.x0+size
+                           for l in left['lines']+right['lines'] for s in l['spans'] for c in s['chars'])
+                if not bridge:continue
+                left['lines']+=right['lines'];left['column']=column_of(a|b,gutter)
+                seeds.remove(right);changed=True;break
+            if changed:break
+    # A radical can be emitted at the end of the previous PDF text line even
+    # though its roof and operand are on the next one. Move only that glyph;
+    # retain original line keys so paragraph ownership remains auditable.
+    for row in seeds:
+        row['bridges']=set();row['extra_chars']=[];row['omit_chars']=set()
+    for row in seeds:
+        for line in row['lines']:
+            for span in line['spans']:
+                for char in span['chars']:
+                    bar=radical_bar(char,bars,size)
+                    if bar is None or bar.y0<row['baseline']<bar.y0+size*1.3:continue
+                    choices=[r for r in seeds if bar.y0<r['baseline']<bar.y0+size*1.3
+                             and rect(r['lines']).x0<=bar.x1 and rect(r['lines']).x1>=bar.x0]
+                    if len(choices)==1:
+                        target=choices[0];row['omit_chars'].add(id(char))
+                        target['extra_chars'].append((span,char));target['bridges'].add(key(line))
     return seeds
 
 
+def math_tex(tokens):
+    """Serialize a math run, including scripts inside a fraction/root operand."""
+    tex='';base=None;script=None;group=[]
+    def flush():
+        nonlocal tex,script,group
+        if script:tex+=script+'{'+math_tex(group)+'}'
+        script=None;group=[]
+    for token in tokens:
+        side=None
+        if base and token['size']<=base['size']*.85:
+            delta=token['origin'][1]-base['origin'][1]
+            side='^' if delta<-base['size']*.1 else '_' if delta>base['size']*.1 else None
+        if side:
+            if script!=side:flush();script=side
+            group.append(token)
+        else:
+            flush();tex+=token['tex'];base=token
+    flush()
+    return tex
+
+
 def math_char(c):
+    if c in '%&#$':return '\\'+c
     value=SYMBOLS.get(c, tex_chars(c))
     return value+' ' if re.fullmatch(r'\\[A-Za-z]+',value) else value
 
 
 def row_text(row,bars,size):
     chars=[]
-    for line in row['lines']:
-        for span in line['spans']:
-            roman_script=bool(re.search(r'CMR',span['font']) and span['size']<=size*.85 and re.fullmatch(r'[A-Za-z ]{1,16}',span['text']))
-            math=(bool(MATH.search(span['font'])) or roman_script or bool(re.search(r'CMR',span['font']) and not re.search(r'[A-Za-z]{3}',span['text']))
-                  or bool(span.get('flags',0)&2 and re.fullmatch(r'[A-Za-z0-9αβγδθλμσφωΔΣΩ]',span['text'].strip())))
-            for c in span['chars']:
-                tex=r'\mathrm{'+c['c']+'}' if roman_script and c['c'].isalpha() else math_char(c['c'])
-                chars.append(c|{'size':span['size'],'math':(math or c['c'] in SYMBOLS) and bool(c['c'].strip()),'tex':tex})
+    pairs=[(s,c) for l in row['lines'] for s in l['spans'] for c in s['chars']
+           if id(c) not in row.get('omit_chars',set())]+row.get('extra_chars',[])
+    for span,c in pairs:
+        glyph=c.get('glyph',c['c'])
+        roman_script=bool(re.search(r'CMR',span['font']) and span['size']<=size*.85 and re.fullmatch(r'[A-Za-z ]{1,16}',span['text']))
+        operator=bool(re.search(r'CMR',span['font']) and OPERATORS.fullmatch(span['text'].strip()))
+        decoded_extension=bool(re.search('CMEX',span['font'],re.I) and (glyph!=c['c'] or glyph in '[](){}√'))
+        math=(bool(MATH.search(span['font'])) or decoded_extension or roman_script or bool(re.search(r'CMR',span['font']) and not re.search(r'[A-Za-z]{3}',span['text']))
+              or operator or bool(span.get('flags',0)&2 and re.fullmatch(r'[A-Za-z0-9αβγδθλμσφωΔΣΩ]',span['text'].strip())))
+        tex=r'\mathrm{'+glyph+'}' if (roman_script or operator) and glyph.isalpha() else math_char(glyph)
+        origin=c['origin']
+        if glyph!=c['c'] and glyph in '[](){}':origin=(origin[0],row['baseline'])
+        chars.append(c|{'c':glyph,'origin':origin,'size':span['size'],
+                        'math':(math or glyph in SYMBOLS or glyph=='√') and bool(glyph.strip()),'tex':tex})
     taken=set();units=[];complex_math=False
     # Real horizontal PDF strokes distinguish a fraction from adjacent scripts.
     for bar in bars:
@@ -102,22 +223,39 @@ def row_text(row,bars,size):
             if bar.y0<cy<bar.y0+size*.85:below.append(i)
         if not above or not below:continue
         if any(chars[i]['size']>size*.7 for i in above+below):continue
-        a=''.join(chars[i]['tex'] for i in sorted(above,key=lambda i:chars[i]['bbox'][0]))
-        b=''.join(chars[i]['tex'] for i in sorted(below,key=lambda i:chars[i]['bbox'][0]))
+        a=math_tex([chars[i] for i in sorted(above,key=lambda i:chars[i]['bbox'][0])])
+        b=math_tex([chars[i] for i in sorted(below,key=lambda i:chars[i]['bbox'][0])])
         taken.update(above+below)
         units.append({'c':'','tex':r'\frac{'+a+'}{'+b+'}','math':True,'size':size*.7,
                       'origin':(bar.x0,bar.y0+size*.175),'bbox':list(rect([chars[i] for i in above+below]))})
         complex_math=True
+    # The radical roof defines the entire operand, including subscripts and
+    # operators. Font-backed glyph decoding above avoids interpreting prose p.
+    for i,c in enumerate(chars):
+        bar=radical_bar(c,bars,size)
+        if i in taken or bar is None:continue
+        operands=[j for j,d in enumerate(chars) if j not in taken and j!=i and d['math']
+                  and bar.x0-.4<=(d['bbox'][0]+d['bbox'][2])/2<=bar.x1+.4
+                  and bar.y0<d['origin'][1]<bar.y0+size*1.6]
+        if not operands:continue
+        if any(d['c'].strip() and not d['math'] and bar.x0<=(d['bbox'][0]+d['bbox'][2])/2<=bar.x1
+               and bar.y0<d['origin'][1]<bar.y0+size*1.6 for d in chars):continue
+        taken.update([i]+operands)
+        operand=sorted((chars[j] for j in operands),key=lambda d:(d['bbox'][0],d['origin'][1]))
+        units.append(c|{'c':'','tex':r'\sqrt{'+math_tex(operand)+'}', 'math':True,
+                         'origin':(c['origin'][0],row['baseline']),
+                         'bbox':list(rect([c]+operand))})
+        complex_math=True
     # A hat is drawn above, and may be emitted before or after its base glyph.
     for i,c in enumerate(chars):
-        if i in taken or c['c'] not in ('ˆ','^','¯'):continue
+        if i in taken or c['c'] not in ('ˆ','^','¯','˜'):continue
         a=fitz.Rect(c['bbox'])
         options=[(j,d) for j,d in enumerate(chars) if j not in taken and j!=i and d['math']
                  and re.fullmatch(r'[A-Za-z]',d['c']) and a.x0<d['bbox'][2] and d['bbox'][0]<a.x1
-                 and .5<d['origin'][1]-c['origin'][1]<size*.8]
+                 and (0 if c['c']=='˜' else .5)<d['origin'][1]-c['origin'][1]<size*.8]
         if len(options)==1:
             j,d=options[0];taken.update((i,j))
-            units.append(d|{'tex':('\\bar' if c['c']=='¯' else '\\hat')+'{'+d['tex']+'}'})
+            units.append(d|{'tex':{'¯':r'\bar','˜':r'\tilde'}.get(c['c'],r'\hat')+'{'+d['tex']+'}'})
     units.extend(c for i,c in enumerate(chars) if i not in taken)
     units.sort(key=lambda c:(c['bbox'][0],c['origin'][1]))
     spaced=[]
@@ -143,23 +281,8 @@ def row_text(row,bars,size):
             elif next_unit['c'].isspace() and index+1<len(units) and units[index+1]['math']:
                 index+=1
             else:break
-        tex='';base=None;script=None;script_text=''
-        def flush():
-            nonlocal tex,script,script_text
-            if script:tex+=script+'{'+script_text+'}'
-            script=None;script_text=''
-        for token in run:
-            side=None
-            if base and token['size']<=base['size']*.85:
-                delta=token['origin'][1]-base['origin'][1]
-                side='^' if delta<-base['size']*.1 else '_' if delta>base['size']*.1 else None
-            if side:
-                if script!=side:flush();script=side
-                script_text+=token['tex']
-                if token['c']=='×' or token['tex'].startswith('\\frac'):complex_math=True
-            else:
-                flush();tex+=token['tex'];base=token
-        flush()
+        tex=math_tex(run)
+        if any(t['size']<size*.85 and (t['c']=='×' or t['tex'].startswith('\\frac')) for t in run):complex_math=True
         chunks.append(r'\('+tex.strip()+r'\)')
     return ''.join(chunks).strip(),complex_math
 
@@ -181,13 +304,14 @@ def structured_paragraphs(pdf,paragraphs,fresh,analyses):
         if not samples:continue
         size=median(samples)
         gutter=infer_gutter([l['bbox'] for l in lines if len(plain(l))>40],page.cropbox.width,minimum=1)
-        rows=visual_rows(lines,size,gutter)
+        bars=math_bars(page)
+        rows=visual_rows(lines,size,gutter,bars)
         parent={p['id']:p['id'] for p in own}
         def root(pid):
             while parent[pid]!=pid:pid=parent[pid]
             return pid
         for row in rows:
-            ids=set().union(*(owners[key(l)] for l in row['lines']))
+            ids=set().union(*(owners[k] for k in [key(l) for l in row['lines']]+list(row['bridges'])))
             row['ids']=ids
             # Display equations and short math labels do not become prose.
             words=re.findall(r'[A-Za-z]{3,}',' '.join(plain(l) for l in row['lines']))
@@ -196,8 +320,6 @@ def structured_paragraphs(pdf,paragraphs,fresh,analyses):
                 for pid in ids:parent[root(pid)]=root(first)
         groups=defaultdict(list)
         for p in own:groups[root(p['id'])].append(p)
-        bars=[fitz.Rect(d['rect']) for d in visible_drawings(page)
-              if d['type']=='s' and d['rect'].height<.5 and 2<d['rect'].width<size*4]
         for members in groups.values():
             ids={p['id'] for p in members}
             if not all(p.get('translatable',True) for p in members):continue
@@ -228,7 +350,7 @@ def structured_paragraphs(pdf,paragraphs,fresh,analyses):
                 chunks[-1].append(entry)
             output=[]
             for chunk in chunks:
-                source=normalize('\n'.join(e['text'] for e in chunk))
+                source=join_rows([e['text'] for e in chunk])
                 identity='|'.join(sorted(ids))+'|'+source
                 bbox=list(rect([l for e in chunk for l in e['row']['lines']]))
                 level=min(4,source.split()[0].count('.')+2) if chunk[0]['heading'] else 0

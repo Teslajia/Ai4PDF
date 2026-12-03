@@ -5,10 +5,10 @@ and graphic bounding boxes only decide safe places to insert translations.
 """
 from collections import defaultdict, deque
 import pymupdf as fitz
-from pdf_geometry import visible_drawings, infer_gutter
+from pdf_geometry import visible_drawings, visible_images, infer_gutter
 from translation_visuals import build_visuals
 
-VERSION = 12
+VERSION = 13
 
 
 def merged_intervals(intervals):
@@ -82,8 +82,8 @@ def build_layout(pdf, stored, fresh, protected_pages=()):
                 continue
             if not rect.is_empty:
                 obstacles.append(rect)
-        for image in page.get_image_info():
-            graphics.append(displayed(image['bbox']))
+        for image in visible_images(page):
+            graphics.append(displayed(image))
         for drawing in visible_drawings(page):
             rect = displayed(drawing['rect'])
             # Page borders/backgrounds are still in the image, but are not content dividers.

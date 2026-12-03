@@ -2,7 +2,7 @@
 import re
 
 import pymupdf as fitz
-from pdf_geometry import visible_drawings, infer_gutter, column_of
+from pdf_geometry import visible_drawings, visible_images, infer_gutter, column_of
 
 CAPTION = re.compile(r'^\s*(?:fig(?:ure)?\.?\s*\d+|[图圖図]\s*\d+|그림\s*\d+)',re.I)
 
@@ -32,8 +32,8 @@ def figure_regions(page,lines,font_size):
     prose=[line for line in lines if len(text(line))>=35 and max(s['size'] for s in line['spans'])>=font_size*.85]
     gutter=infer_gutter([line['bbox'] for line in prose],bounds.width,minimum=3)
     cores=[];thin=[];axes=[]
-    for image in page.get_image_info():
-        r=fitz.Rect(image['bbox'])&bounds
+    for image in visible_images(page):
+        r=image&bounds
         if r.width>=8 and r.height>=8 and r.get_area()<bounds.get_area()*.8:cores.append(r)
     for drawing in visible_drawings(page):
         raw=fitz.Rect(drawing['rect'])
@@ -63,6 +63,19 @@ def figure_regions(page,lines,font_size):
                     if max(s['size'] for s in line['spans'])<=font_size and not any(s.get('flags',0)&16 for s in line['spans']):group|=r
             cores.append(group)
     figures=merged(cores,gutter)
+    # Clipped multi-panel artwork can leave a small label in the gap between
+    # two visible panels. Keep only small labels bracketed by artwork on both
+    # sides; ordinary prose, headings and captions must remain separate.
+    for line in lines:
+        value=text(line);box=fitz.Rect(line['bbox'])
+        if len(value)>30 or CAPTION.match(value) or line in prose:continue
+        if max(s['size'] for s in line['spans'])>font_size*.9:continue
+        aligned=[r for r in figures if r.x0<=box.x0 and box.x1<=r.x1]
+        above=[r for r in aligned if 0<=box.y0-r.y1<font_size*1.5]
+        below=[r for r in aligned if 0<=r.y0-box.y1<font_size*1.5]
+        if above and below:
+            top=min(above,key=lambda r:box.y0-r.y1);bottom=min(below,key=lambda r:r.y0-box.y1)
+            figures.remove(top);figures.remove(bottom);figures.append(top|bottom|box)
 
     def barrier(region,caption):
         for line in prose:

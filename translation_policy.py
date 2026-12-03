@@ -13,7 +13,7 @@ from table_regions import TABLE_CAPTION, captioned_tables
 from figure_regions import CAPTION, figure_regions
 from inline_math import inline_math
 
-VERSION = 10
+VERSION = 11
 MATH_FONT = re.compile(r'(?:CMMI|CMSY|CMEX|MSAM|MSBM|MATH|SYMBOL|MTEX|STIX.*(?:SY|EX))', re.I)
 EQUATION_NUMBER = re.compile(r'^\s*[（(]\s*\d{1,3}[a-z]?\s*[）)]\s*[,.;]?\s*$', re.I)
 
@@ -56,11 +56,13 @@ def formula_line(line):
     if re.search(r'\\\s*(?:label|tag|begin|end)\s*\{', text):
         return True
     total = sum(len(s['text'].strip()) for s in line['spans']) or 1
-    math = sum(len(s['text'].strip()) for s in line['spans'] if MATH_FONT.search(s['font']))
+    def math_span(s):
+        return bool(MATH_FONT.search(s['font']) or re.search('CMBX',s['font'],re.I) and len(s['text'].strip())<=2)
+    math = sum(len(s['text'].strip()) for s in line['spans'] if math_span(s))
     largest=max((s.get('size',10) for s in line['spans']),default=10)
     # Roman words in small subscripts (e.g. S_fgc-global) are math labels,
     # not evidence of a prose sentence. Main-line prose still takes priority.
-    plain = ' '.join(s['text'] for s in line['spans'] if not MATH_FONT.search(s['font'])
+    plain = ' '.join(s['text'] for s in line['spans'] if not math_span(s)
                      and not (math/total>.1 and s.get('size',largest)<largest*.82))
     words = re.findall(r'[A-Za-z]{3,}', plain)
     cjk = re.findall(r'[\u3400-\u9fff]', plain)
@@ -81,7 +83,7 @@ def formula_line(line):
         return True
     if re.search(r'\b(?:sin|cos|tan|log|exp|max|min|lim)\s*\(',text) and not prose_words:
         return True
-    operators = re.findall(r'[=+−∑∫√±≈≠≤≥∈∞∂∇]|\\[A-Za-z]+|[_^{}]', text)
+    operators = re.findall(r'[=+−∑∫√±≈≠≤≥∈∞∂∇→]|\\[A-Za-z]+|[_^{}]', text)
     if operators and len(prose_words) <= 2 and len(cjk) < 3:
         return True
     return False
@@ -198,7 +200,7 @@ def mark_running_margins(pdf, analyses):
                     break
                 spans = [span for line in members for span in line['spans'] if span['text'].strip()]
                 largest = max(span['size'] for span in spans)
-                if largest > font_size*1.08 or any((span.get('flags',0)&16 or re.search(r'bold|sfbx|cmbx',span['font'],re.I)) and span['size'] >= font_size*.98 for span in spans):
+                if largest > max(font_size,body_size)*1.08 or any((span.get('flags',0)&16 or re.search(r'bold|sfbx|cmbx',span['font'],re.I)) and span['size'] >= font_size*.98 for span in spans):
                     break
                 gap = rows[count]['rect'].y0-rect.y1 if side=='header' else rect.y0-rows[-count-1]['rect'].y1
                 if gap < max(6,largest*.8):
@@ -251,6 +253,19 @@ def page_policy(page):
     gutter = infer_gutter([line['bbox'] for line in prose_lines if len(line_key(line)[1]) >= 35],bounds.width,minimum=3)
     def same_column(a,b):
         return column_of(a,gutter)==column_of(b,gutter)
+    # Reassemble physical prose rows before classifying math fragments. This
+    # also follows chains of adjacent inline fractions beyond the first 20
+    # characters, without reaching a display equation on another baseline.
+    from structured_text import raw_lines,visual_rows,math_bars
+    candidates=[l for l in raw_lines(page) if kinds.get(line_key(l)) in ('text','formula')]
+    inline_keys=set()
+    prose_keys={line_key(l) for l in prose_lines}
+    for row in visual_rows(candidates,body_size,gutter,math_bars(page)):
+        keys={line_key(l) for l in row['lines']}|row['bridges']
+        if keys&prose_keys:
+            inline_keys|=keys
+    for key in inline_keys:
+        if kinds.get(key)=='formula':kinds[key]='text'
     for line in lines:
         key=line_key(line);r=fitz.Rect(line['bbox'])
         if kinds[key] != 'formula' or len(key[1]) > 20:
@@ -275,9 +290,9 @@ def page_policy(page):
     equations = union_regions([formula_boxes[line_key(line)] for line in lines if kinds[line_key(line)] == 'formula'], 35, 8, gutter)
     for line in lines:
         key = line_key(line); text = key[1]; r = formula_boxes[key]
-        short_fragment = bool(re.fullmatch(r'[\d\W_]{1,12}|[A-Za-z]{1,4}|[ˆ¯ˇ˘˙¨˜ˉ]+|otherwise', text)) or roman_math_operator(line)
+        short_fragment = bool(re.fullmatch(r'[\d\W_]{1,12}|[A-Za-z]{1,4}|[ˆ¯ˇ˘˙¨˜ˉ]+|otherwise[,.;]?', text)) or roman_math_operator(line)
         equation_number = EQUATION_NUMBER.fullmatch(text) and any(same_column(r,eq) and near(r,eq,bounds.width*.4,5) for eq in equations)
-        inline = any(same_column(r,b) and inline_neighbor(line,prose)
+        inline = key in inline_keys or any(same_column(r,b) and inline_neighbor(line,prose)
                      for prose in prose_lines if prose is not line for b in [fitz.Rect(prose['bbox'])])
         if kinds[key] == 'text' and not inline and (equation_number or short_fragment and any(same_column(r,eq) and near(r,eq,8,5) for eq in equations)):
             kinds[key] = 'formula'; equations.append(r)

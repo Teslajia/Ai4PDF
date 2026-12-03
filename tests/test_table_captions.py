@@ -48,3 +48,41 @@ def test_table_and_wrapped_caption_form_one_tile_without_losing_prose(client,rul
     assert all(p['translatable'] for p in d['paragraphs'] if 'Body paragraph' in p['text'] or 'Left column prose' in p['text'])
     assert all(not p['translatable'] for p in d['paragraphs'] if p['text'].startswith('Baseline') or p['text'].startswith('Method'))
     assert (server.folder(d['id'])/'original.pdf').read_bytes()==original
+
+
+@pytest.mark.parametrize('ruled',[False,True])
+def test_long_caption_measures_distance_from_its_last_line(ruled):
+    from translation_policy import page_policy,line_key
+    with fitz.open() as pdf:
+        page=pdf.new_page(width=600,height=800)
+        for i in range(10):
+            value='Table 1. A comparison of methods and results.' if i==0 else 'The caption explains the methods and experimental conditions.'
+            page.insert_text((60,100+12*i),value,fontsize=10)
+        if ruled:
+            for y in range(230,331,25):page.draw_line((60,y),(500,y))
+            for x in (60,260,390,500):page.draw_line((x,230),(x,330))
+        for i,row in enumerate([('Method','Score','Time'),('Baseline','23.4','1.5'),('Model A','25.6','2.1'),('Ours','27.1','1.8')]):
+            for x,value in zip((65,265,395),row):page.insert_text((x,247+25*i),value,fontsize=9)
+        page.insert_text((60,370),'Following prose explains the separate next experiment.',fontsize=10)
+        lines,kinds,regions=page_policy(page)
+        tables=[r for r in regions if r['kind']=='table']
+        assert len(tables)==1 and tables[0]['bbox'][1]<100
+        assert all(kinds[line_key(l)]=='text' for l in lines if 'caption' in line_key(l)[1] or 'Following prose' in line_key(l)[1])
+        assert all(kinds[line_key(l)]=='table' for l in lines if line_key(l)[1] in ('Baseline','Ours','23.4','27.1'))
+
+
+def test_caption_below_table_is_not_taken_by_the_next_table():
+    from translation_policy import page_policy
+    with fitz.open() as pdf:
+        page=pdf.new_page(width=600,height=800)
+        for number,top in enumerate((80,220),1):
+            for y in (top,top+20,top+40):page.draw_line((60,y),(400,y))
+            for x in (60,220,400):page.draw_line((x,top),(x,top+40))
+            for y in (top+14,top+34):
+                page.insert_text((70,y),'Method A',fontsize=9);page.insert_text((230,y),'25.4',fontsize=9)
+            page.insert_text((60,top+61),f'Table {number}. Results for the corresponding table.',fontsize=10)
+            for i in range(1,5):page.insert_text((60,top+61+i*12),'The wrapped caption describes the measured results.',fontsize=10)
+        _,_,regions=page_policy(page)
+        tables=[r for r in regions if r['kind']=='table']
+        assert len(tables)==2
+        assert all(top<=r['bodyBbox'][1]<=top+10 for r,top in zip(tables,(80,220)))

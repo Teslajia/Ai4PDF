@@ -3,6 +3,51 @@ from statistics import median
 import pymupdf as fitz
 
 
+def visible_images(page):
+    """Use PDF clip scopes for image obstacles, in unrotated coordinates.
+
+    Image metadata reports the complete bitmap even when a Form XObject crops
+    it. Read the renderer's clip stack; keep original boxes on unsupported APIs
+    or ambiguous matches. Pixels in the reader are never modified.
+    """
+    images=page.get_image_info()
+    if not images:return
+    clipped=[]
+    try:
+        if any(d['type']=='clip' for d in page.get_drawings(extended=True)):
+            m=fitz.mupdf
+            class ImageDevice(m.FzDevice2):
+                def __init__(self):
+                    super().__init__();self.stack=[];self.boxes=[]
+                    for name in ('clip_path','clip_stroke_path','clip_text','clip_stroke_text',
+                                 'clip_image_mask','pop_clip','fill_image'):
+                        getattr(self,'use_virtual_'+name)()
+                def push(self,r):
+                    box=fitz.Rect(r.x0,r.y0,r.x1,r.y1)
+                    self.stack.append(box & self.stack[-1] if self.stack else box)
+                def clip_path(self,ctx,path,eo,ctm,scissor):self.push(m.ll_fz_bound_path(path,None,ctm))
+                def clip_stroke_path(self,ctx,path,stroke,ctm,scissor):self.push(m.ll_fz_bound_path(path,stroke,ctm))
+                def clip_text(self,ctx,text,ctm,scissor):self.push(m.ll_fz_bound_text(text,None,ctm))
+                def clip_stroke_text(self,ctx,text,stroke,ctm,scissor):self.push(m.ll_fz_bound_text(text,stroke,ctm))
+                def clip_image_mask(self,ctx,image,ctm,scissor):self.push(m.ll_fz_transform_rect(m.fz_unit_rect,ctm))
+                def pop_clip(self,ctx):
+                    if self.stack:self.stack.pop()
+                def fill_image(self,ctx,image,ctm,alpha,params):
+                    r=m.ll_fz_transform_rect(m.fz_unit_rect,ctm);box=fitz.Rect(r.x0,r.y0,r.x1,r.y1)
+                    self.boxes.append((box,box & self.stack[-1] if self.stack else box))
+            device=ImageDevice()
+            try:m.fz_run_page(page.this,device,m.FzMatrix(*page.derotation_matrix),m.FzCookie())
+            finally:m.fz_close_device(device)
+            clipped=device.boxes
+    except (AttributeError,TypeError,ValueError,RuntimeError):
+        pass
+    for image in images:
+        raw=fitz.Rect(image['bbox'])
+        matches=[box for original,box in clipped if all(abs(a-b)<.02 for a,b in zip(original,raw))]
+        box=matches[0] if len(matches)==1 else raw
+        if not box.is_empty:yield box
+
+
 def visible_drawings(page):
     """Bound vector paths by the active PDF clips, in unrotated coordinates.
 
