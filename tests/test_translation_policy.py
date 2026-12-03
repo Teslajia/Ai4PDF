@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import app as server
-from translation_policy import formula_line
+from translation_policy import formula_line,inline_neighbor,page_policy,line_key
 
 
 def policy_pdf():
@@ -99,12 +99,56 @@ def test_formula_fonts_and_prose_false_positives():
     def line(parts):return {'spans':[{'text':text,'font':font} for text,font in parts]}
     assert formula_line(line([('ac','CMEX10')]))
     assert formula_line(line([('x','CMMI10')]))
+    assert not formula_line(line([('2 clip','CMR10')]))  # Font/operator alone is not enough evidence.
     assert formula_line(line([('MHSA(U) = Concat(Attn(U))','Times-Roman')]))
     assert formula_line(line([('max(0, 1 - x)','Times-Roman')]))
     assert formula_line(line([(r'0, & \\text{otherwise} \\end{cases}', 'Times-Roman')]))
     assert not formula_line(line([('k=1.','CMR7'),(' Here, ','Times-Roman'),('q(x)','CMMI10'),(' denotes','Times-Roman')]))
     for text in ['author_name@example.org','84.7 ± 1.4','(2017)','A short heading','The energy E = mc^2 explains this observation.', 'W = weight matrix for the original feature vectors.']:
         assert not formula_line(line([(text,'Times-Roman')])),text
+
+
+def test_oversized_equation_font_boxes_do_not_attach_to_neighboring_prose():
+    def line(text,font,baseline,bbox,size=10):
+        return {'bbox':bbox,'spans':[{'text':text,'font':font,'origin':(bbox[0],baseline),'size':size}]}
+    above=line('The objective is defined below.','Times-Roman',180,[45,171,550,183])
+    below=line('Here we explain the conditional objective.','Times-Roman',220,[45,211,550,223])
+    bracket=line('\x02','CMEX10',192,[240,176,245,230])
+    script=line('theta - v','CMMI7',203,[240,195,290,216],7)
+    assert formula_line(bracket)
+    for prose in (above,below):
+        assert not inline_neighbor(bracket,prose)
+        assert not inline_neighbor(script,prose)
+    # Real raised fractions/subscripts within a prose line remain inline.
+    numerator=line('H','CMMI5',213,[90,209,95,217],5)
+    subscript=line('i','CMMI7',222,[240,216,245,230],7)
+    assert inline_neighbor(numerator,below)
+    assert inline_neighbor(subscript,below)
+
+
+def test_display_bracket_keeps_formula_classification_with_inflated_font_metrics(monkeypatch):
+    # Simulate the embedded CMEX font metrics from affected PDFs while using
+    # a generated document. No paper text or third-party font is bundled.
+    with fitz.open() as pdf:
+        p=pdf.new_page(width=600,height=800)
+        p.insert_text((45,180),'The objective is defined by the following equation.',fontsize=10)
+        p.insert_text((240,192),'[',fontsize=10)
+        p.insert_text((250,200),'v = x + y',fontsize=10)
+        p.insert_text((45,220),'Here we explain the conditional generation objective.',fontsize=10)
+        original=fitz.Page.get_text
+        def inflated(page,*args,**kwargs):
+            result=original(page,*args,**kwargs)
+            if args and args[0]=='dict':
+                for block in result['blocks']:
+                    for row in block.get('lines',[]):
+                        if ''.join(s['text'] for s in row['spans']).strip()=='[':
+                            row['bbox']=(240,176,245,230)
+                            row['spans'][0].update(text='\x02',font='CMEX10',bbox=row['bbox'])
+            return result
+        monkeypatch.setattr(fitz.Page,'get_text',inflated)
+        lines,kinds,regions=page_policy(p)
+        assert next(kinds[line_key(l)] for l in lines if line_key(l)[1]=='\x02')=='formula'
+        assert all(kinds[line_key(l)]=='text' for l in lines if 'objective' in line_key(l)[1])
 
 
 def margins_pdf(rotation=0):

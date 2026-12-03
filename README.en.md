@@ -40,6 +40,14 @@ Interface and translation targets support **Simplified Chinese, Traditional Chin
 
 Original regions have an overlaid PDF text layer for selection and copying. The bilingual view preserves original PDF content and inserts web text translations; it does not create a newly typeset bilingual PDF.
 
+## What's new in v1.1.4
+
+- **General formula recognition:** compare text baselines to distinguish inline symbols from display equations. Oversized font bounds no longer turn equation brackets and scripts into garbled or empty translation cards. Detached math-operator labels require nearby equation evidence; font choice alone does not exclude ordinary prose.
+- **Translation-only formulas:** use actual glyph bounds to reduce adjacent prose in equation crops, and keep multiline equations with their numbers.
+- **Existing data:** retain original PDFs, saved translations, annotations and manual layouts while refreshing derived recognition/display caches. Unchanged prose translations are reused; retry only paragraphs explicitly marked for retranslation.
+
+Update through Settings → Software update, then reopen the document. The fix uses general font and geometry rules, without paper-name, page-number or paragraph-ID exceptions. See the [v1.1.4 release](https://github.com/Teslajia/Ai4PDF/releases/tag/v1.1.4).
+
 ## What's new in v1.1.3
 
 - **Complex inline math:** use glyph positions and fraction bars to reunite detached numerators, denominators, compound scripts and accents with their body text. Expressions such as `M ∈ R^{H/s × W/s × C}` stay in one paragraph.
@@ -79,7 +87,7 @@ Views share saved translations and annotations; switching does not trigger extra
 ### Windows 10 / 11, x64
 
 1. Open the [latest Release](https://github.com/Teslajia/Ai4PDF/releases/latest).
-2. Download and run `Ai4PDF-1.1.3-windows-x64-setup.exe`.
+2. Download and run `Ai4PDF-1.1.4-windows-x64-setup.exe`.
 3. Choose application and library folders. Select an empty folder or an existing Ai4PDF library.
 4. Start Ai4PDF. Your browser opens `http://127.0.0.1:8765/`.
 

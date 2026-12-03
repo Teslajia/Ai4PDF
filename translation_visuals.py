@@ -12,7 +12,8 @@ def join_equation_numbers(page,regions):
     formulas=[dict(r) for r in regions if r['kind']=='formula']
     if not formulas:return regions
     textpage=page.get_textpage()
-    numbers=[r for r in formulas if re.fullmatch(r'\(\s*[A-Za-z]?\d+(?:[.\-]\d+)*[a-z]?\s*\)',page.get_textbox(fitz.Rect(r['bbox'])+(-.5,-.5,.5,.5),textpage=textpage).strip())]
+    label=r'\(\s*[A-Za-z]?\d+(?:[.\-]\d+)*[a-z]?\s*\)'
+    numbers=[r for r in formulas if re.fullmatch(r'(?:'+label+r'\s*)+',page.get_textbox(fitz.Rect(r['bbox'])+(-.5,-.5,.5,.5),textpage=textpage).strip())]
     if not numbers:return regions
     blocks=page.get_text('blocks',textpage=textpage)
     gutter=infer_gutter([b[:4] for b in blocks if b[6]==0 and len(b[4].strip())>=35],page.cropbox.width,minimum=3)

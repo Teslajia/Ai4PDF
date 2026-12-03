@@ -4,6 +4,7 @@ All geometry stays in MuPDF's unrotated page coordinates. Formula/figure regions
 also act as indivisible obstacles in the bilingual page partitioner.
 """
 from collections import defaultdict, deque
+from statistics import median
 import hashlib
 import re
 import pymupdf as fitz
@@ -12,7 +13,7 @@ from table_regions import TABLE_CAPTION, captioned_tables
 from figure_regions import CAPTION, figure_regions
 from inline_math import inline_math
 
-VERSION = 8
+VERSION = 9
 MATH_FONT = re.compile(r'(?:CMMI|CMSY|CMEX|MSAM|MSBM|MATH|SYMBOL|MTEX|STIX.*(?:SY|EX))', re.I)
 EQUATION_NUMBER = re.compile(r'^\s*[（(]\s*\d{1,3}[a-z]?\s*[）)]\s*[,.;]?\s*$', re.I)
 
@@ -96,6 +97,60 @@ def weighted_font_size(lines, default=10):
     return default
 
 
+def roman_math_operator(line):
+    # These labels are only excluded when adjacent to an established equation,
+    # never solely because a paragraph uses a Computer Modern Roman font.
+    return bool(re.fullmatch(r'[\d\s+−.,()\-]*(?:clip|sin|cos|tan|log|exp|max|min|lim)\s*',line_key(line)[1])
+                and all(re.search(r'^CMR\d',s['font']) for s in line['spans'] if s['text'].strip()))
+
+
+def inline_neighbor(fragment, prose):
+    """Use baselines, not inflated math-font ascenders/descenders, for rows.
+
+    CMEX brackets can report boxes several lines tall. A geometric overlap with
+    the next explanatory sentence does not make them inline math in that sentence.
+    Allow small raised/lowered scripts on an actual prose row.
+    """
+    a,b=fitz.Rect(fragment['bbox']),fitz.Rect(prose['bbox'])
+    if not near(a,b,22,0):return False
+    body=[s for s in prose['spans'] if not MATH_FONT.search(s['font'])
+          and re.search(r'[A-Za-z]{3,}|[\u3400-\u9fff]{3,}',s['text']) and s.get('origin')]
+    spans=[s for s in fragment['spans'] if s['text'].strip() and s.get('origin')]
+    if not body or not spans:return False
+    baseline=median(s['origin'][1] for s in body)
+    size=median(s.get('size',10) for s in body)
+    # Leading spaces sometimes carry a previous script's baseline; favour
+    # spans containing actual glyphs at the fragment's largest font size.
+    largest=max(s.get('size',size) for s in spans)
+    position=median(s['origin'][1] for s in spans if s.get('size',size)>=largest*.85)
+    return -size*.9<=position-baseline<=size*.55
+
+
+def formula_rectangles(page, lines):
+    """Match actual glyph extents without changing stored text or line keys.
+
+    Some embedded fonts have global bounds much taller than a specific glyph.
+    Outline-based bounds keep formula crops from swallowing adjacent prose.
+    Ambiguous or unmatched text keeps its original, conservative rectangle.
+    """
+    flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
+    precise=getattr(fitz,'TEXT_ACCURATE_BBOXES',0)
+    if not precise:return {line_key(l):fitz.Rect(l['bbox']) for l in lines}
+    def identity(line):
+        return tuple((s['text'],s['font'],tuple(round(v,3) for v in s.get('origin',()))) for s in line['spans'])
+    actual=defaultdict(list)
+    for block in page.get_text('dict',flags=flags|precise)['blocks']:
+        for line in block.get('lines',[]):actual[identity(line)].append(line['bbox'])
+    result={}
+    for line in lines:
+        matches=actual[identity(line)];box=fitz.Rect(line['bbox'])
+        if len(matches)==1:
+            candidate=fitz.Rect(matches[0])
+            if not candidate.is_empty and not candidate.is_infinite:box=candidate
+        result[line_key(line)]=box
+    return result
+
+
 def margin_pattern(text):
     """Ignore changing page numbers, including opposite odd/even placement."""
     text = normalized(text).casefold()
@@ -172,6 +227,7 @@ def page_policy(page):
     tables, table_regions, table_captions = captioned_tables(page,lines)
     body_size=weighted_font_size([line for line in lines if len(line_key(line)[1])>=40])
     figures=figure_regions(page,lines,body_size)
+    formula_boxes=formula_rectangles(page,lines)
     kinds = {}
     for line in lines:
         key = line_key(line); r = fitz.Rect(line['bbox']); text = key[1]
@@ -201,7 +257,7 @@ def page_policy(page):
             continue
         for prose in prose_lines:
             b=fitz.Rect(prose['bbox'])
-            if same_column(r,b) and min(r.y1,b.y1)-max(r.y0,b.y0) > min(r.height,b.height)*.2 and near(r,b,22,0):
+            if same_column(r,b) and inline_neighbor(line,prose):
                 kinds[key]='text';break
     # A wrapped, math-heavy line inside a prose paragraph is not a display
     # equation. Require prose immediately above AND below within the same column.
@@ -216,12 +272,12 @@ def page_policy(page):
             kinds[key]='text'
     # Join superscripts, equation numbers, and isolated glyphs to their equation.
     # Use a small horizontal tolerance to avoid consuming the neighboring column.
-    equations = union_regions([line['bbox'] for line in lines if kinds[line_key(line)] == 'formula'], 35, 8, gutter)
+    equations = union_regions([formula_boxes[line_key(line)] for line in lines if kinds[line_key(line)] == 'formula'], 35, 8, gutter)
     for line in lines:
-        key = line_key(line); text = key[1]; r = fitz.Rect(line['bbox'])
-        short_fragment = bool(re.fullmatch(r'[\d\W_]{1,12}|[A-Za-z]{1,4}|[ˆ¯ˇ˘˙¨˜ˉ]+|otherwise', text))
+        key = line_key(line); text = key[1]; r = formula_boxes[key]
+        short_fragment = bool(re.fullmatch(r'[\d\W_]{1,12}|[A-Za-z]{1,4}|[ˆ¯ˇ˘˙¨˜ˉ]+|otherwise', text)) or roman_math_operator(line)
         equation_number = EQUATION_NUMBER.fullmatch(text) and any(same_column(r,eq) and near(r,eq,bounds.width*.4,5) for eq in equations)
-        inline = any(same_column(r,b) and min(r.y1,b.y1)-max(r.y0,b.y0) > min(r.height,b.height)*.2 and near(r,b,22,0)
+        inline = any(same_column(r,b) and inline_neighbor(line,prose)
                      for prose in prose_lines if prose is not line for b in [fitz.Rect(prose['bbox'])])
         if kinds[key] == 'text' and not inline and (equation_number or short_fragment and any(same_column(r,eq) and near(r,eq,8,5) for eq in equations)):
             kinds[key] = 'formula'; equations.append(r)

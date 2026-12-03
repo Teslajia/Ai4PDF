@@ -97,3 +97,17 @@ def test_detached_equation_number_joins_its_formula_without_crossing_columns():
         assert len(visuals)==2 and regions==originals
         assert any(v['rect'][0]>300 and v['rect'][2]>550 for v in visuals)
         assert any(240<v['rect'][0]<260 and v['rect'][2]<300 for v in visuals)
+
+
+def test_stacked_equation_numbers_stay_with_their_multiline_formula():
+    with fitz.open() as pdf:
+        page=pdf.new_page(width=600,height=800)
+        page.insert_text((270,200),'v = x + y',fontsize=11)
+        page.insert_text((270,220),'w = x - y',fontsize=11)
+        page.insert_text((490,200),'(2)',fontsize=11)
+        page.insert_text((490,220),'(3)',fontsize=11)
+        body=page.search_for('v = x + y')[0]|page.search_for('w = x - y')[0]
+        numbers=page.search_for('(2)')[0]|page.search_for('(3)')[0]
+        visuals=build_visuals(page,[{'kind':'formula','bbox':list(body)},{'kind':'formula','bbox':list(numbers)}])
+        assert len(visuals)==1
+        assert fitz.Rect(visuals[0]['rect']).contains(body|numbers)
