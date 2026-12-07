@@ -11,7 +11,7 @@ from structured_text import protect_formulas,restore_formulas
 from test_app import client
 
 
-def fraction_pdf(two_columns=False,adjacent_formula=False):
+def fraction_pdf(two_columns=False,adjacent_formula=False,paragraph_gap=39):
     pdf=fitz.open();p=pdf.new_page(width=600,height=800)
     # Number/title in separate spans; the two physical headings must not be prose.
     p.insert_text((45,90),'3',fontname='tibo',fontsize=14)
@@ -35,7 +35,7 @@ def fraction_pdf(two_columns=False,adjacent_formula=False):
     p.insert_text((120 if adjacent_formula else 92,138),'and predicts a high resolution output image.',fontname='tiro',fontsize=10)
     p.insert_text((45,151),'The spectral information and spatial details remain consistent.',fontname='tiro',fontsize=10)
     # A nearby independent sentence must not be merged into this paragraph.
-    p.insert_text((45,190),'Another paragraph explains the next stage of the method.',fontname='tiro',fontsize=10)
+    p.insert_text((45,151+paragraph_gap),'Another paragraph explains the next stage of the method.',fontname='tiro',fontsize=10)
     if two_columns:
         p.insert_textbox(fitz.Rect(320,113,570,185),'Neighboring column must remain separate. Its independent explanation contains no part of the mathematical expression in the other column.',fontname='tiro',fontsize=10)
     data=pdf.tobytes();pdf.close();return data
@@ -153,6 +153,17 @@ def test_inline_fractions_are_whole_and_headings_separate_without_losing_prose(c
     assert len(ids)==len(set(ids)) and body['id'] in ids
     assert all(h['id'] in ids for h in headings)
     assert sum(fitz.Rect(t['rect']).get_area() for t in tiles)==pytest.approx(600*800)
+
+
+@pytest.mark.parametrize('gap',[16,18,21])
+def test_repaired_formula_owners_keep_a_true_paragraph_gap(client,gap):
+    d=client.post('/api/documents',data={'file':(io.BytesIO(fraction_pdf(paragraph_gap=gap)),'gap.pdf')}).json
+    body=next(p for p in d['translationParagraphs'] if 'Our method' in p['text'])
+    following=next(p for p in d['translationParagraphs'] if 'Another paragraph' in p['text'])
+    assert body['id']!=following['id']
+    assert r'R^{\frac{H}{s}\times \frac{W}{s}\times C}' in body['text']
+    assert 'The spectral information' in body['text'] and 'Another paragraph' not in body['text']
+    assert following['text']=='Another paragraph explains the next stage of the method.'
 
 
 def test_old_records_retained_and_formulas_restored_before_saving(client):

@@ -131,8 +131,8 @@ def visual_rows(lines,size,gutter,bars=()):
         if options:min(options,key=lambda item:item[0])[1]['lines'].append(line)
         else:seeds.append({'baseline':box.y1,'column':col,'lines':[line]})
     # An inferred gutter may pass through an inline expression in a full-width
-    # sentence. Bridge only a sub-character gap with explicit radical/delimiter
-    # evidence; real columns and unrelated text on the same baseline stay apart.
+    # sentence. Bridge only a sub-character gap with explicit math evidence;
+    # real columns and unrelated text on the same baseline stay apart.
     changed=True
     while changed:
         changed=False
@@ -145,6 +145,20 @@ def visual_rows(lines,size,gutter,bars=()):
                 bridge=any((c.get('glyph',c['c'])=='√' or c.get('glyph',c['c'])!=c['c'])
                            and a.x1-size<=c['bbox'][0]<=b.x0+size
                            for l in left['lines']+right['lines'] for s in l['spans'] for c in s['chars'])
+                # A table elsewhere on the page can establish a false gutter
+                # through a tightly adjacent indexed set, e.g. {I_i^train,L_i}.
+                # At least one fragment must span that gutter; require a much
+                # tighter gap than a column gap and a math-font glyph at the join.
+                if not bridge and -1 in (left['column'],right['column']) and b.x0-a.x1<size*.25:
+                    bridge=any(MATH.search(s['font']) and c['c'].strip()
+                               and a.x1-size*.7<=c['bbox'][0]<=b.x0+size*.7
+                               for l in left['lines']+right['lines'] for s in l['spans'] for c in s['chars'])
+                    # If font decoding is incomplete, serialization will reject
+                    # this row. Keep the existing equation fallback instead of
+                    # promoting its unrenderable fragments into prose.
+                    if bridge and any(re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',c.get('glyph',c['c']))
+                                      for l in left['lines']+right['lines'] for s in l['spans'] for c in s['chars']):
+                        bridge=False
                 if not bridge:continue
                 left['lines']+=right['lines'];left['column']=column_of(a|b,gutter)
                 seeds.remove(right);changed=True;break
@@ -170,19 +184,20 @@ def visual_rows(lines,size,gutter,bars=()):
 
 def math_tex(tokens):
     """Serialize a math run, including scripts inside a fraction/root operand."""
-    tex='';base=None;script=None;group=[]
+    tex='';base=None;scripts={}
     def flush():
-        nonlocal tex,script,group
-        if script:tex+=script+'{'+math_tex(group)+'}'
-        script=None;group=[]
+        nonlocal tex,scripts
+        for side,group in scripts.items():tex+=side+'{'+math_tex(group)+'}'
+        scripts={}
     for token in tokens:
         side=None
         if base and token['size']<=base['size']*.85:
             delta=token['origin'][1]-base['origin'][1]
             side='^' if delta<-base['size']*.1 else '_' if delta>base['size']*.1 else None
         if side:
-            if script!=side:flush();script=side
-            group.append(token)
+            # Super- and subscripts often share x coordinates. Sorting by x
+            # interleaves them; collect both sides until the next base glyph.
+            scripts.setdefault(side,[]).append(token)
         else:
             flush();tex+=token['tex'];base=token
     flush()
@@ -345,8 +360,20 @@ def structured_paragraphs(pdf,paragraphs,fresh,analyses):
             actual={key(l) for e in entries for l in e['row']['lines']}
             if expected!=actual:continue
             chunks=[]
-            for entry in entries:
-                if not entry['continuation'] and (entry['heading'] or not chunks or chunks[-1][0]['heading']):chunks.append([])
+            pitches=[b['row']['baseline']-a['row']['baseline'] for a,b in zip(entries,entries[1:])
+                     if not a['heading'] and not b['heading']
+                     and size*.75<b['row']['baseline']-a['row']['baseline']<size*1.5]
+            pitch=median(pitches) if pitches else size*1.1
+            for index,entry in enumerate(entries):
+                previous=entries[index-1] if index else None
+                # Joining fragmented formula owners can reveal two original
+                # prose paragraphs inside one extraction block. Retain a clear
+                # paragraph gap, but never split merely because math is taller.
+                paragraph_break=bool(len(members)>1 and previous and not previous['heading'] and not entry['heading']
+                    and max(size*1.45,pitch*1.35)<entry['row']['baseline']-previous['row']['baseline']<size*3
+                    and re.search(r'[.!?。！？]\s*$',previous['text']) and re.match(r'[A-Z\u3400-\u9fff]',entry['text'])
+                    and abs(rect(previous['row']['lines']).x0-rect(entry['row']['lines']).x0)<size*2.5)
+                if not entry['continuation'] and (entry['heading'] or not chunks or chunks[-1][0]['heading'] or paragraph_break):chunks.append([])
                 chunks[-1].append(entry)
             output=[]
             for chunk in chunks:

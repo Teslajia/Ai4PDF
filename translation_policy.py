@@ -13,7 +13,7 @@ from table_regions import TABLE_CAPTION, captioned_tables
 from figure_regions import CAPTION, figure_regions
 from inline_math import inline_math
 
-VERSION = 11
+VERSION = 12
 MATH_FONT = re.compile(r'(?:CMMI|CMSY|CMEX|MSAM|MSBM|MATH|SYMBOL|MTEX|STIX.*(?:SY|EX))', re.I)
 EQUATION_NUMBER = re.compile(r'^\s*[（(]\s*\d{1,3}[a-z]?\s*[）)]\s*[,.;]?\s*$', re.I)
 
@@ -72,6 +72,8 @@ def formula_line(line):
     prose_words = [w for w in words if w.lower() not in functions|variables|{'sin','cos','tan','log','exp','max','min','lim','arg','sum','frac','sqrt','text','left','right'}]
     if re.search(r'\b(?:here|where|resulting|denotes|given|using|through|these|this)\b',plain,re.I):
         return False
+    if re.search(r'\b(?:i\.\s*e\.|e\.\s*g\.)',plain,re.I):
+        return False  # A prose explanation may wrap onto a short math-heavy line.
     if re.match(r'^\s*(?:we|our|the|a|an|it)\s+[A-Za-z]',plain,re.I):
         return False
     assignment=re.match(r'^[A-Za-z][A-Za-z0-9_′’\-]*(?:\([^)]*\))?\s*=',text)
