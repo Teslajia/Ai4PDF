@@ -1,38 +1,38 @@
-## Ai4PDF v1.1.9 · PDF_AI助手
+## Ai4PDF v1.2.0 · PDF_AI助手
 
-- 当左栏是一整段摘要、右栏是多段引言时，双语对照按两栏分别插入译文。纯译文先读左栏，再读右栏。跨栏标题、图表仍按通栏显示。
-- 页边竖排的 arXiv 编号保留在原页上，不再单独生成译文。正文中的引用仍可翻译。
+- 安装更新后，阅读页会等待新版服务就绪并自动刷新。从旧版升级时，如果原标签页仍在等待，程序会在就绪约 12 秒后打开新页面，此时可关闭旧标签页。
+- 右键点击 Windows 托盘图标，选择「检查更新」即可查看最新版本。下载和安装仍需手动确认。
+- 在「设置 → 字体大小」分别调整译文、文字模式的原文、阅读助手、侧栏与批注、菜单与工具栏。更改立即生效并保存在当前浏览器，也可一键恢复默认字号。原版 PDF 仍使用缩放。
+- 滚动设置时，关闭按钮始终在右上角。
 
-在「设置 → 软件更新」中升级后重新打开文档即可。已有正文译文和批注继续使用，无需因这次分栏调整而重译。手动调整过的页面保留原设置，可在「调整切分」中恢复自动切分。
-
-也可退出旧版后运行 Ai4PDF-1.1.9-windows-x64-setup.exe 覆盖安装。无需卸载或重新导入 PDF。请沿用原浏览器和访问地址以保留本地设置。
+安装版可从「设置 → 软件更新」升级，也可退出旧版后运行 Ai4PDF-1.2.0-windows-x64-setup.exe 覆盖安装。无需卸载或重新导入 PDF。请沿用原浏览器和访问地址以保留本地设置。
 
 本次提供 Windows x64 安装包、便携版、SHA256 清单、对应应用和 PyMuPDF/MuPDF 源码及第三方许可。安装包尚未代码签名。
 
-## What's new in v1.1.9
+## What's new in v1.2.0
 
-- A single long abstract and a multi-paragraph introduction now keep their own columns in bilingual view. Translation-only view reads the left column first. Titles, figures and tables that span the page stay full width.
-- Vertical arXiv identifiers remain visible in the PDF without a separate translation. Citations in the body remain translatable.
+- The reader reloads when the updated service is ready. If an older tab stays on the update screen, Ai4PDF opens a new page after about 12 seconds. You can close the old tab.
+- Right-click the Windows tray icon and choose **Check for updates**. Download and installation still require confirmation.
+- In **Settings → Font size**, adjust translations, original text in text mode, the reading assistant, the sidebar and notes, and menus and toolbars independently. Changes are saved in this browser and can be reset together. Use zoom for the original PDF.
+- The close button stays in the upper right as you scroll through settings.
 
-Update through Settings → Software update and reopen the document. Existing body translations and annotations are preserved. Manually adjusted pages keep their layout until you restore automatic splitting.
+## v1.2.0 更新
 
-## v1.1.9 更新
+- 更新後，閱讀頁會在新版服務就緒時自動重新整理。若舊分頁仍停在更新畫面，程式會在就緒約 12 秒後開啟新頁面，屆時可關閉舊分頁。
+- 在 Windows 系統匣圖示上按右鍵，選擇「檢查更新」。下載與安裝仍需手動確認。
+- 在「設定 → 字體大小」分別調整譯文、文字模式的原文、閱讀助手、側欄與註解、選單與工具列。變更會立即儲存在此瀏覽器，亦可一鍵還原預設字級。原始 PDF 請使用縮放功能。
+- 捲動設定時，關閉按鈕會固定在右上角。
 
-- 左欄是一整段摘要、右欄是多段引言時，雙語對照會在各欄分別插入譯文。純譯文先讀左欄，再讀右欄。跨欄標題與圖表仍以全寬顯示。
-- 頁邊直排的 arXiv 編號保留在原頁上，不再單獨產生譯文。正文中的引用仍可翻譯。
+## v1.2.0 の更新
 
-從「設定 → 軟體更新」升級後重新開啟文件即可。既有正文譯文與註解可繼續使用。手動調整過的頁面會保留原設定，亦可恢復自動切分。
+- 更新後、サービスの起動が完了すると閲覧ページが自動で再読み込みされます。旧版のタブが更新画面のままの場合は、起動から約 12 秒後に新しいページが開きます。古いタブは閉じて構いません。
+- Windows の通知領域のアイコンを右クリックして「更新を確認」を選べます。ダウンロードとインストールには引き続き確認が必要です。
+- 「設定 → 文字サイズ」で訳文、テキスト表示の原文、閲覧アシスタント、サイドバーと注釈、メニューとツールバーの文字サイズを個別に変更できます。設定はブラウザーに自動保存され、まとめて既定値に戻せます。元の PDF にはズームをお使いください。
+- 設定をスクロールしても閉じるボタンは右上に表示されます。
 
-## v1.1.9 の更新
+## v1.2.0 업데이트
 
-- 左段の要旨が長い一段落で、右段の序論が複数の段落に分かれている場合も、各段の原文の下に訳文を表示します。訳文のみの表示では左段から右段の順に並びます。段をまたぐタイトルや図表は全幅のままです。
-- 余白の縦書きの arXiv 番号は原文に残し、個別の翻訳対象から除外します。本文中の引用は引き続き翻訳できます。
-
-設定から更新し、文書を開き直してください。保存済みの本文の翻訳と注釈はそのまま使えます。手動で調整したページは自動分割に戻すまで設定を保持します。
-
-## v1.1.9 업데이트
-
-- 왼쪽 단이 하나의 긴 초록이고 오른쪽 단이 여러 문단의 서론인 경우에도 각 단의 원문 아래에 번역을 표시합니다. 번역문 보기에서는 왼쪽 단부터 오른쪽 단 순서로 읽을 수 있습니다. 두 단에 걸친 제목과 그림, 표는 전체 너비를 유지합니다.
-- 여백에 세로로 표시된 arXiv 번호를 원문에 유지하고 별도로 번역하지 않습니다. 본문 인용은 계속 번역할 수 있습니다.
-
-설정에서 업데이트한 뒤 문서를 다시 여세요. 저장된 본문 번역과 주석은 그대로 사용할 수 있습니다. 수동으로 조정한 페이지는 자동 분할로 복원할 때까지 기존 설정을 유지합니다.
+- 업데이트 후 서비스가 준비되면 읽기 페이지가 자동으로 새로 고쳐집니다. 이전 탭이 업데이트 화면에 멈춰 있으면 서비스 시작 약 12초 후 새 페이지가 열립니다. 이때 이전 탭을 닫아도 됩니다.
+- Windows 트레이 아이콘을 마우스 오른쪽 버튼으로 클릭하고 ‘업데이트 확인’을 선택하세요. 다운로드와 설치는 직접 확인한 후 진행됩니다.
+- ‘설정 → 글자 크기’에서 번역문, 텍스트 모드의 원문, 읽기 도우미, 사이드바 및 주석, 메뉴 및 도구 모음의 크기를 각각 조절할 수 있습니다. 설정은 이 브라우저에 자동 저장되며 한 번에 초기화할 수 있습니다. 원본 PDF에는 확대 및 축소 기능을 사용하세요.
+- 설정을 스크롤해도 닫기 버튼은 오른쪽 상단에 고정됩니다.

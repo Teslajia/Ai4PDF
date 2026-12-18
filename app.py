@@ -33,6 +33,7 @@ LOCATION_FILE = CONFIG_ROOT / 'library-location.json'
 DATA, DATA_FROM_ENV = initial_location(CONFIG_ROOT)
 DATA.mkdir(parents=True, exist_ok=True)
 app = Flask(__name__, static_folder='static')
+frontend_ready = threading.Event()
 app.config['MAX_CONTENT_LENGTH'] = 110 * 1024 * 1024
 LOCK = threading.RLock()  # MuPDF is not thread-safe; serialize document operations.
 IMAGE_MAX_BYTES = 10 * 1024 * 1024
@@ -102,6 +103,8 @@ def frontend_diagnostics():
     error_type = value.get('errorType', '')
     if error_type not in ('Error', 'TypeError', 'SyntaxError', 'ReferenceError', 'SecurityError', 'NetworkError', 'AbortError'):
         error_type = 'Unknown'
+    if value['code'] == 'ready':
+        frontend_ready.set()
     log = app.logger.info if value['code'] == 'ready' else app.logger.warning
     log('Frontend %s: app=%s browser=%s error=%s missing=%s', value['code'], VERSION,
         label, error_type, ','.join(missing) or 'none')

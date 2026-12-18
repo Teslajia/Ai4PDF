@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import ctypes
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -26,6 +27,24 @@ def installed_directory():
         except OSError:
             pass
     return None
+
+
+def just_updated(home, version):
+    """Older helpers pass only --no-browser. Recognize a recent successful handoff."""
+    for result in (home / 'updates').glob('download-*/result.json'):
+        try:
+            info = result.stat()
+            if info.st_size > 1024 or not 0 <= time.time() - info.st_mtime < 90:
+                continue
+            if not (result.parent / 'helper-ready').is_file():
+                continue
+            if not (result.parent / f'Ai4PDF-{version}-windows-x64-setup.exe').is_file():
+                continue
+            if json.loads(result.read_text(encoding='utf-8-sig')) == {'status': 'completed', 'exitCode': 0}:
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
 
 
 def handoff(installer, digest, directory, resource_root, port, stop):

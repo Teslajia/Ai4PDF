@@ -70,7 +70,8 @@ def test_pdf_starts_without_promise_try(browser, services):
 def test_failed_module_shows_diagnostics_and_logs(browser, services, caplog):
     page = browser.new_page()
     page.route('**/static/selection.js', lambda route: route.abort())
-    page.goto(services[0])
+    with page.expect_response('**/api/frontend-diagnostics'):
+        page.goto(services[0])
     expect(page.locator('#startup-title')).to_have_text('页面启动失败')
     expect(page.locator('#startup-details')).to_contain_text('module_load')
     expect(page.locator('#startup-copy')).to_be_visible()
@@ -86,7 +87,8 @@ def test_failed_module_shows_diagnostics_and_logs(browser, services, caplog):
 def test_unsupported_browser_gets_instructions(browser, services, caplog, script, feature):
     page = browser.new_page()
     page.add_init_script(script)
-    page.goto(services[0])
+    with page.expect_response('**/api/frontend-diagnostics'):
+        page.goto(services[0])
     expect(page.locator('#startup-title')).to_have_text('浏览器需要更新')
     expect(page.locator('#startup-details')).to_contain_text(feature)
     assert 'Frontend unsupported_browser:' in caplog.text
@@ -97,7 +99,8 @@ def test_script_exception_does_not_leak_message(browser, services, caplog):
     page = browser.new_page()
     page.route('**/static/app.js?*', lambda route: route.fulfill(
         content_type='text/javascript', body="throw new Error('secret-api-key-and-document-content');"))
-    page.goto(services[0])
+    with page.expect_response('**/api/frontend-diagnostics'):
+        page.goto(services[0])
     expect(page.locator('#startup-title')).to_have_text('页面启动失败')
     expect(page.locator('#startup-details')).to_contain_text('Error: Error')
     assert 'secret-api-key-and-document-content' not in page.locator('#startup-details').inner_text()

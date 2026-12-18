@@ -11,6 +11,7 @@ import { ReferenceLinks } from './references.js';
 import { ReadingPosition, paragraphRect } from './reading-position.js';
 import { LibraryUI } from './library.js';
 import { UpdatesUI } from './updates.js';
+import { initAppearance } from './appearance.js';
 import { draggableDialog } from './draggable-dialog.js';
 import { AnnotationActions } from './annotation-actions.js';
 import { t, getLocale, setLocale, startI18n } from './i18n.js';
@@ -773,14 +774,15 @@ async function sendChat(e) {
     chatBusy=false;chatAbort=null;chatImages.render();$('#send').hidden=false;$('#stop-chat').hidden=true;$('#clear-chat').disabled=false;await saveState({messages:doc.state.messages});scroll();
   }
 }
-function openSettings() {
+function openSettings({checkUpdates=false}={}) {
   $('#model-options').hidePopover();
   $('#api-url').value=config.baseUrl;$('#api-model').value=config.model;$('#api-key').value=config.apiKey;$('#remember-key').checked=config.rememberKey;
   $('#api-display-name').value=config.displayName;fillReasoning($('#api-reasoning'),config,config.reasoningEffort);
   apiModelPicker.reset();
   $('#connection-result').textContent='';$('#api-key').type='password';$('#toggle-key').textContent='显示';$('#settings-dialog').showModal();
+  $('#settings-form').scrollTop=0;
   libraryUI.loadStorage();
-  updatesUI.load();
+  updatesUI.load(checkUpdates);
 }
 function settingsValues(){return{...config,baseUrl:$('#api-url').value.trim().replace(/\/+$/,''),displayName:$('#api-display-name').value.trim(),model:$('#api-model').value.trim(),reasoningEffort:$('#api-reasoning').value,apiKey:$('#api-key').value.trim(),rememberKey:$('#remember-key').checked};}
 function requestConfig(value=config){return{baseUrl:value.baseUrl,model:value.model,reasoningEffort:normalizeEffort(value),apiKey:value.apiKey,uiLanguage:getLocale()};}
@@ -898,7 +900,17 @@ $('#system-language').onchange=()=>{
   catch{ $('#system-language').value=getLocale();toast('设置未保存：浏览器存储不可用，请检查后重试。',true); }
 };
 try{const target=localStorage.getItem('paperdesk.translationLanguage');if([...$('#target-language').options].some(option=>option.value===target))$('#target-language').value=target;}catch{}
+initAppearance(reading);
 startI18n();
+function handleTrayLink(){
+  if(location.hash!=='#check-updates')return;
+  history.replaceState(history.state,'',location.pathname+location.search);
+  if($('#update-restart-dialog').open)return;
+  if($('#settings-dialog').open)updatesUI.load(true);
+  else openSettings({checkUpdates:true});
+}
+window.addEventListener('hashchange',handleTrayLink);
+handleTrayLink();
 try{
   $('#translation-display').value=localStorage.getItem('paperdesk.display')==='text'?'text':'layout';
   const last=localStorage.getItem('paperdesk.last');if(last)openById(last);

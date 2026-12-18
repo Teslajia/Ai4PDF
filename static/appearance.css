@@ -1,0 +1,51 @@
+.font-settings{padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.font-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.font-heading h3{font-size:15px;margin:0}
+.font-heading button{font-size:11px;color:var(--green)}
+.font-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) 44px;align-items:center;gap:6px 10px;margin:12px 0 8px}
+#settings-dialog .font-controls label{margin:0;line-height:1.4;overflow-wrap:anywhere}
+.font-controls input[type=range]{min-width:0;margin:0;padding:0;height:26px;border:0;cursor:pointer;accent-color:var(--green);background:transparent}
+.font-controls output{color:var(--green);text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
+.font-settings p{font-size:11px;line-height:1.7;color:#75856e;margin:4px 0 0}
+#font-error{color:#a44433}
+
+/* Scale the text itself. PDF.js text layers and image crops must stay in
+   page coordinates. KaTeX inherits the surrounding text through em units. */
+:root{--font-translation:1;--font-source:1;--font-assistant:1;--font-sidebar:1;--font-toolbar:1}
+.translated-text,.layout-translations .translated-text{font-size:calc(13px * var(--font-translation))}
+.translated-text.pending{font-size:calc(11px * var(--font-translation))}
+.layout-translations .translated-text.pending{font-size:calc(10px * var(--font-translation))}
+.translation-only .translated-text{font-size:calc(15px * var(--font-translation))}
+.paragraph[data-heading-level="2"] .translated-text:not(.pending):not(.failed){font-size:calc(1.3em * var(--font-translation))}
+.paragraph[data-heading-level="3"] .translated-text:not(.pending):not(.failed){font-size:calc(1.15em * var(--font-translation))}
+.original-text{font-size:calc(15px * var(--font-source))}
+
+.chat-empty h3{font-size:calc(16px * var(--font-assistant))}
+.assistant-label h2{font-size:calc(13px * var(--font-assistant))}
+.message,.composer-area textarea,.selection-context{font-size:calc(12px * var(--font-assistant))}
+.message .content :is(h1,h2,h3){font-size:calc(14px * var(--font-assistant))}
+.message .content :is(code,pre),.message-error,.model-status,.chat-empty p,.suggestions button,.chat-retry{font-size:calc(11px * var(--font-assistant))}
+.message .role,.message .content table,.page-citation,.assistant-header .text-button{font-size:calc(10px * var(--font-assistant))}
+
+.drawer,.panel-heading h2,.library-doc-open{font-size:calc(13px * var(--font-sidebar))}
+.drawer-empty,.document-card strong,.outline-item,.annotation-card p,#note-quote,#note-text,.annotation-action-preview p,.library-folder,.library-filters :is(input,select){font-size:calc(12px * var(--font-sidebar))}
+.annotation-card blockquote,.library-selection{font-size:calc(11px * var(--font-sidebar))}
+.annotation-meta,.library-card-meta,.library-folder-chip,.library-tag{font-size:calc(10px * var(--font-sidebar))}
+
+.top-actions .button,.doc-heading>span:first-child{font-size:calc(13px * var(--font-toolbar))}
+.segmented button,.toolbar-group,.toolbar-group select,.selection-toolbar button,.translation-range,.translation-display,.translation-top .button{font-size:calc(11px * var(--font-toolbar))}
+.doc-heading .muted,.rail-button,.paragraph-meta :is(.retry,.translation-toggle){font-size:calc(10px * var(--font-toolbar))}
+.reader-footer,.paragraph-meta,.layout-translations .paragraph-meta :is(.retry,.translation-toggle){font-size:calc(9px * var(--font-toolbar))}
+.segmented{max-width:100%;flex-wrap:wrap}
+.segmented button{overflow-wrap:anywhere}
+.rail-button{overflow-wrap:anywhere}
+@media(max-width:1150px){
+  .segmented button{font-size:calc(10px * var(--font-toolbar))}
+}
+@media(max-width:800px){
+  .layout-translations .translated-text{font-size:calc(12px * var(--font-translation))}
+  .translation-only .translated-text{font-size:calc(14px * var(--font-translation))}
+  .top-actions .button,.selection-toolbar button{font-size:calc(10px * var(--font-toolbar))}
+  .reader-footer{font-size:calc(8px * var(--font-toolbar))}
+  .library-folder{font-size:calc(11px * var(--font-sidebar))}
+}

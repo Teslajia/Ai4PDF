@@ -8,8 +8,40 @@ import time
 
 import pytest
 
+import desktop
+from desktop_update import just_updated
+
 ROOT = Path(__file__).resolve().parents[1]
 POWERSHELL = str(Path(os.environ.get('SystemRoot', 'C:/Windows')) / 'System32/WindowsPowerShell/v1.0/powershell.exe')
+
+
+def test_legacy_restart_requires_recent_success_for_running_version(tmp_path):
+    cache = tmp_path / 'updates' / 'download-test'
+    cache.mkdir(parents=True)
+    result = cache / 'result.json'
+    result.write_text('{"status":"completed","exitCode":0}')
+    version = desktop.VERSION
+    assert not just_updated(tmp_path, version)
+    (cache / 'helper-ready').touch()
+    (cache / f'Ai4PDF-{version}-windows-x64-setup.exe').touch()
+    assert just_updated(tmp_path, version)
+    assert not just_updated(tmp_path, '0.0.1')
+    os.utime(result, (0, 0))
+    assert not just_updated(tmp_path, version)
+    for data in ('{"status":"cancelled","exitCode":5}', '{', 'x' * 2048):
+        result.write_text(data)
+        assert not just_updated(tmp_path, version)
+
+
+def test_tray_check_preserves_running_port(monkeypatch, tmp_path):
+    class MenuStub:
+        Menu = staticmethod(lambda *items: dict(items))
+        MenuItem = staticmethod(lambda label, action, **kwargs: (label, action))
+    opened = []
+    monkeypatch.setattr(desktop.webbrowser, 'open', opened.append)
+    menu = desktop.tray_menu(MenuStub, 'http://127.0.0.1:48997', tmp_path, None, None)
+    menu['检查更新 / Check for updates'](None, None)
+    assert opened == ['http://127.0.0.1:48997/#check-updates']
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows updater handoff')

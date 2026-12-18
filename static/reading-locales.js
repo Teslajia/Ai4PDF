@@ -1,4 +1,11 @@
 export const readingMessages=[
+ ['字体大小','字體大小','글자 크기','文字サイズ','Font size'],
+ ['恢复默认字号','還原預設字級','기본 크기로 재설정','既定のサイズに戻す','Reset font sizes'],
+ ['译文正文','譯文內文','번역문','訳文','Translation'],
+ ['原文（文字模式）','原文（文字模式）','원문(텍스트 모드)','原文（テキスト表示）','Original (text mode)'],
+ ['侧栏与批注','側欄與註解','사이드바 및 주석','サイドバーと注釈','Sidebar and notes'],
+ ['菜单与工具栏','選單與工具列','메뉴 및 도구 모음','メニューとツールバー','Menus and toolbars'],
+ ['调整后自动保存在此浏览器。原版 PDF 请使用缩放功能。','調整後自動儲存在此瀏覽器。原始 PDF 請使用縮放功能。','변경 사항은 이 브라우저에 자동 저장됩니다. 원본 PDF는 확대 및 축소 기능을 사용하세요.','変更はこのブラウザーに自動保存されます。元の PDF にはズームをお使いください。','Changes are saved in this browser. Use zoom for the original PDF.'],
  ['已修复段落与公式，请重新翻译此段。','已修復段落與公式，請重新翻譯此段。','문단과 수식을 복원했습니다. 이 문단을 다시 번역하세요.','段落と数式を修復しました。この段落を再翻訳してください。','Paragraph and formulas repaired. Translate this paragraph again.'],
  ['翻译未完整保留公式，请重新翻译此段或更换模型。','翻譯未完整保留公式，請重新翻譯此段或更換模型。','번역에서 수식이 누락되었습니다. 이 문단을 다시 번역하거나 모델을 변경하세요.','翻訳で数式が保持されませんでした。再翻訳するかモデルを変更してください。','The translation did not preserve all formulas. Retry this paragraph or choose another model.'],
  ['译文中保留原图、表格和独立公式，可放大查看；沿用双语对照的译文和批注。','譯文中保留原圖、表格與獨立公式，可放大檢視；沿用雙語對照的譯文與註解。','번역에 원본 그림, 표, 독립 수식을 포함하며 확대할 수 있습니다. 대조 보기의 번역과 주석을 함께 사용합니다.','訳文に元の図・表・独立した数式を表示し、拡大できます。対訳の翻訳と注釈を共有します。','Includes original figures, tables and display equations with a larger preview. Shares translations and annotations with the bilingual view.'],

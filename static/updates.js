@@ -9,9 +9,15 @@ export class UpdatesUI {
     $('#settings-dialog').addEventListener('close',()=>clearTimeout(this.timer));
     $('#update-restart-dialog').addEventListener('cancel',event=>event.preventDefault());
   }
-  async load(){
+  async load(check=false){
     clearTimeout(this.timer);
-    try{this.render(await this.api('/api/updates'));}catch(e){this.error(e.message);}
+    try{
+      this.render(await this.api('/api/updates'));
+      if(check && $('#settings-dialog').open){
+        $('.update-section').scrollIntoView({block:'center'});
+        if(!$('#update-check').disabled)await this.action('/check');
+      }
+    }catch(e){this.error(e.message);}
   }
   error(message){$('#update-status').textContent=message;$('#update-status').classList.add('error');}
   async action(path){
@@ -55,20 +61,38 @@ export class UpdatesUI {
       // Prevent unsaved UI changes while the local service is shutting down.
       $('#settings-dialog').close();
       const dialog=$('#update-restart-dialog');dialog.showModal();
-      let attempts=0,offline=false;
-      const poll=async()=>{
-        attempts++;
-        try{
-          const health=await this.api('/api/health');
-          if(health.version===expected){location.reload();return;}
-          if(offline){$('#update-restart-status').textContent='更新未完成，原版本已重新启动。请重试或查看发布页面。';$('#update-return').hidden=false;return;}
-        }catch{offline=true;}
-        if(attempts<150)this.timer=setTimeout(poll,2000);
-        else{$('#update-restart-status').textContent='尚未连接到更新后的程序，请完成安装，或从桌面重新打开 Ai4PDF。';$('#update-return').hidden=false;}
-      };
-      $('#update-return').onclick=()=>location.reload();
-      this.timer=setTimeout(poll,2000);
+      this.watchRestart(expected);
     }catch(e){this.error(e.message);}
     finally{this.pending=false;$('#update-install').disabled=false;}
+  }
+  // The queued settings 'close' event clears the download timer. Restart
+  // polling belongs to the separate, non-dismissible restart dialog.
+  watchRestart(expected){
+    const status=$('#update-restart-status'),retry=$('#update-return');
+    const deadline=Date.now()+300000;
+    let offline=false,oldReplies=0;
+    const poll=async()=>{
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),4000);
+      let health;
+      try{health=await this.api('/api/health',{cache:'no-store',signal:controller.signal});}
+      catch{offline=true;oldReplies=0;}
+      finally{clearTimeout(timeout);}
+      if(health?.application==='Ai4PDF'){
+        if(health.version===expected){location.reload();return;}
+        if(offline && health.version===this.data.currentVersion && ++oldReplies>=2){
+          status.textContent='更新未完成，原版本已重新启动。请重试或查看发布页面。';
+          retry.hidden=false;retry.onclick=()=>location.reload();return;
+        }
+      }
+      if(Date.now()<deadline){setTimeout(poll,1500);return;}
+      status.textContent='尚未连接到更新后的程序，请完成安装，或从桌面重新打开 Ai4PDF。';
+      retry.hidden=false;
+      retry.onclick=()=>{
+        retry.hidden=true;status.textContent='正在安装更新，请等待软件重新启动。';
+        this.watchRestart(expected);
+      };
+    };
+    setTimeout(poll,1500);
   }
 }

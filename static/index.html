@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/static/updates.css?v=1">
   <link rel="stylesheet" href="/static/note-dialog.css?v=2">
   <link rel="stylesheet" href="/static/chat-math.css?v=1">
+  <link rel="stylesheet" href="/static/appearance.css?v=1">
   <link rel="stylesheet" href="/static/startup.css?v=1">
 </head>
 <body>
@@ -103,8 +104,22 @@
     <div class="model-options-actions"><button id="model-connection-settings" class="text-button" type="button">连接设置 ↗</button><button class="button primary" type="submit">保存</button></div>
   </form>
 </div>
-<dialog id="settings-dialog"><form id="settings-form"><div class="dialog-heading"><div><div class="eyebrow">MAKE IT YOURS</div><h2>设置</h2></div><button type="button" class="icon-button close-dialog" aria-label="关闭设置"><svg><use href="#i-x"/></svg></button></div>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <div class="dialog-heading"><div><div class="eyebrow">MAKE IT YOURS</div><h2 id="settings-title">设置</h2></div><button type="button" class="icon-button close-dialog" aria-label="关闭设置"><svg><use href="#i-x"/></svg></button></div>
+  <form id="settings-form">
   <div class="system-language-section"><label for="system-language">系统语言</label><select id="system-language" aria-describedby="system-language-help"><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option><option value="ko">한국어</option><option value="ja">日本語</option><option value="en">English</option></select><p id="system-language-help">立即生效并自动保存，仅改变界面语言，不改变翻译目标。</p></div>
+  <section class="font-settings" aria-labelledby="font-title">
+    <div class="font-heading"><h3 id="font-title">字体大小</h3><button id="font-reset" type="button" class="text-button">恢复默认字号</button></div>
+    <div class="font-controls">
+      <label for="font-translation">译文正文</label><input type="range" id="font-translation" min="80" max="160" step="5" value="100"><output for="font-translation">100%</output>
+      <label for="font-source">原文（文字模式）</label><input type="range" id="font-source" min="80" max="160" step="5" value="100"><output for="font-source">100%</output>
+      <label for="font-assistant">阅读助手</label><input type="range" id="font-assistant" min="80" max="160" step="5" value="100"><output for="font-assistant">100%</output>
+      <label for="font-sidebar">侧栏与批注</label><input type="range" id="font-sidebar" min="80" max="160" step="5" value="100"><output for="font-sidebar">100%</output>
+      <label for="font-toolbar">菜单与工具栏</label><input type="range" id="font-toolbar" min="85" max="125" step="5" value="100"><output for="font-toolbar">100%</output>
+    </div>
+    <p>调整后自动保存在此浏览器。原版 PDF 请使用缩放功能。</p>
+    <p id="font-error" role="alert" hidden></p>
+  </section>
   <section class="library-storage-section" aria-labelledby="library-storage-title"><h3 id="library-storage-title">本地文档库</h3>
     <label for="library-current-path">当前存储位置</label><div class="library-path-row"><input id="library-current-path" readonly aria-describedby="library-storage-count"><button type="button" id="library-copy-path" class="button">复制路径</button></div>
     <p id="library-storage-count" role="status"></p><button type="button" id="library-open-settings" class="button">管理文档库</button>

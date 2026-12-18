@@ -69,6 +69,15 @@ def show_error(message, headless=False):
         ctypes.windll.user32.MessageBoxW(None, message, 'Ai4PDF · 启动失败 / Startup failed', 0x10)
 
 
+def tray_menu(pystray, url, logs, open_reader, exit_reader):
+    return pystray.Menu(
+        pystray.MenuItem('打开 Ai4PDF / Open', open_reader, default=True),
+        pystray.MenuItem('检查更新 / Check for updates', lambda *_: webbrowser.open(url + '/#check-updates')),
+        pystray.MenuItem('日志文件夹 / Logs', lambda *_: os.startfile(str(logs))),
+        pystray.MenuItem('开源许可与源码 / Source & licenses', lambda *_: os.startfile(str(ROOT / 'legal' if (ROOT / 'legal').exists() else ROOT))),
+        pystray.MenuItem('退出 / Quit', exit_reader))
+
+
 def run(args):
     home = configuration_root(ROOT)
     home.mkdir(parents=True, exist_ok=True)
@@ -92,14 +101,15 @@ def run(args):
         return 1
     server = None
     icon = None
+    reconnect_timer = None
     update_exit = threading.Event()
     try:
         with socket.socket() as probe:
             if probe.connect_ex(('127.0.0.1', args.port)) == 0:
                 show_error(f'端口 {args.port} 已被使用，请先退出旧版 Ai4PDF 或占用此端口的程序。\nPort {args.port} is in use. Close the previous app, then try again.', args.no_tray)
                 return 1
-        from app import app, LOCK, updater
-        from desktop_update import installed_directory, handoff
+        from app import app, LOCK, updater, frontend_ready
+        from desktop_update import installed_directory, handoff, just_updated
         directory = installed_directory()
         if directory:
             def stop_for_update():
@@ -137,17 +147,24 @@ def run(args):
                 if choice == 6:
                     tray.stop()
 
-            menu = pystray.Menu(
-                pystray.MenuItem('打开 Ai4PDF / Open', open_reader, default=True),
-                pystray.MenuItem('日志文件夹 / Logs', lambda *_: os.startfile(str(logs))),
-                pystray.MenuItem('开源许可与源码 / Source & licenses', lambda *_: os.startfile(str(ROOT / 'legal' if (ROOT / 'legal').exists() else ROOT))),
-                pystray.MenuItem('退出 / Quit', exit_reader))
+            menu = tray_menu(pystray, url, logs, open_reader, exit_reader)
             icon = pystray.Icon('Ai4PDF', Image.open(ROOT / 'static' / 'app-icon.png'), 'Ai4PDF · PDF_AI助手', menu)
 
             def ready(tray):
                 tray.visible = True
                 if not args.no_browser:
                     open_reader()
+
+            # Pre-1.2 pages can lose their reload timer. Give a reconnected
+            # browser first chance, then open the new UI once if needed.
+            if directory and args.no_browser and just_updated(home, VERSION):
+                def recover_reader():
+                    if not frontend_ready.is_set() and not update_exit.is_set():
+                        logging.info('Reopening browser after update on port %s', args.port)
+                        open_reader()
+                reconnect_timer = threading.Timer(12, recover_reader)
+                reconnect_timer.daemon = True
+                reconnect_timer.start()
             icon.run(setup=ready)
         return 0
     except KeyboardInterrupt:
@@ -158,6 +175,8 @@ def run(args):
         show_error('启动失败，请查看日志文件夹：\nStartup failed. See logs:\n' + str(logs), args.no_tray)
         return 1
     finally:
+        if reconnect_timer:
+            reconnect_timer.cancel()
         if server:
             server.task_dispatcher.shutdown(timeout=15)
             # A library migration can outlive its HTTP request; let its atomic commit finish.

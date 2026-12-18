@@ -40,6 +40,13 @@ Interface and translation targets support **Simplified Chinese, Traditional Chin
 
 Original regions have an overlaid PDF text layer for selection and copying. The bilingual view preserves original PDF content and inserts web text translations; it does not create a newly typeset bilingual PDF.
 
+## What's new in v1.2.0
+
+- The reader reloads when the updated service is ready. If an older tab stays on the update screen, Ai4PDF opens a new page after about 12 seconds. You can close the old tab.
+- Right-click the Windows tray icon and choose **Check for updates**. Download and installation still require confirmation.
+- In **Settings → Font size**, adjust translations, original text in text mode, the reading assistant, the sidebar and notes, and menus and toolbars independently. Changes are saved in this browser and can be reset together. Use zoom for the original PDF.
+- The close button stays in the upper right as you scroll through settings.
+
 ## What's new in v1.1.9
 
 - A single long abstract and a multi-paragraph introduction now keep their own columns in bilingual view. Translation-only view reads the left column first. Titles, figures and tables that span the page stay full width.
@@ -125,7 +132,7 @@ Views share saved translations and annotations; switching does not trigger extra
 ### Windows 10 / 11, x64
 
 1. Open the [latest Release](https://github.com/Teslajia/Ai4PDF/releases/latest).
-2. Download and run `Ai4PDF-1.1.9-windows-x64-setup.exe`.
+2. Download and run `Ai4PDF-1.2.0-windows-x64-setup.exe`.
 3. Choose application and library folders. Select an empty folder or an existing Ai4PDF library.
 4. Start Ai4PDF. Your browser opens `http://127.0.0.1:8765/`.
 
