@@ -14,6 +14,7 @@ import { UpdatesUI } from './updates.js';
 import { initAppearance } from './appearance.js';
 import { draggableDialog } from './draggable-dialog.js';
 import { AnnotationActions } from './annotation-actions.js';
+import { annotationColors } from './annotation-colors.js';
 import { t, getLocale, setLocale, startI18n } from './i18n.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs-dist/legacy/build/pdf.worker.mjs';
@@ -51,6 +52,7 @@ fillReasoning($('#api-reasoning'),config,config.reasoningEffort);
 fillReasoning($('#quick-reasoning'),config,config.reasoningEffort);
 const initialChat = $('#messages').innerHTML;
 const noteWindow=draggableDialog($('#note-dialog'),$('#note-dialog .note-drag-handle'));
+const colors=annotationColors(toast);
 const annotationActions=new AnnotationActions({roots:[$('#pages'),$('#paragraphs')],getDocument:()=>doc,edit:openNote,onShow:()=>{$('#selection-toolbar').hidden=true;}});
 const libraryUI=new LibraryUI({api,notify:toast,busy:()=>chatBusy||translating||opening,flush:()=>autoSave,openDocument:openById,onChange:async documents=>{
   const current=documents.find(d=>d.id===doc?.id&&!d.deletedAt);
@@ -363,9 +365,9 @@ function captureSelection() {
   toolbar.hidden=false; toolbar.style.left=`${Math.max(8,Math.min(window.innerWidth-toolbar.offsetWidth-8,bounds.left))}px`;
   toolbar.style.top=`${Math.max(80,Math.min(window.innerHeight-60,bounds.top-48))}px`;
 }
-async function addAnnotation(kind,note='') {
+async function addAnnotation(kind,note='',color=colors.selection) {
   if (!selection || !doc) return false;
-  const captured=selection, id=doc.id, color=$('#annotation-color').value;
+  const captured=selection, id=doc.id;
   $('#selection-toolbar').hidden=true;
   try {
     for (const group of captured.groups) {
@@ -382,6 +384,7 @@ function openNote(annotation=null) {
   annotationActions.hide();
   $('#selection-toolbar').hidden=true;
   annotationEdit=annotation; $('#note-quote').textContent=annotation?.text || selection?.text || '';
+  colors.startNote(annotation);
   $('#note-text').value=annotation?.note || ''; $('#note-dialog').showModal(); noteWindow.fit(); $('#note-text').focus({preventScroll:true});
 }
 function setQuote(text) {
@@ -418,6 +421,7 @@ async function renderDrawer() {
       const translated=a.source==='translation',p=translationParagraphs().find(p=>p.id===a.paragraphId);
       const skipped=translated && (!p || p.translatable===false),stale=translated && translationValue(p,a.language)!==a.translationText;
       card.innerHTML=`<div class="annotation-meta"><button class="page-link">第 ${a.page} 页 ↗</button><span>${translated?'译文 · ':''}${{highlight:'高亮',underline:'下划线',note:'备注'}[a.kind]}</span></div>${translated?`<small class="annotation-origin">${escapeHTML(a.language)} · ${!p?'切分已调整，保留旧批注':skipped?'此段保留原貌，不再翻译':stale?'译文已更新，保留旧批注':'随双语 Markdown 导出'}</small>`:''}<blockquote>${escapeHTML(a.text)}</blockquote>${a.note?`<p>${escapeHTML(a.note)}</p>`:''}<div class="annotation-actions"><button class="edit">编辑备注</button><button class="delete">删除</button></div>`;
+      card.querySelector('blockquote').style.borderColor=a.color;
       card.querySelector('.page-link').onclick=async()=>{
         if(!translated || skipped)return goPage(a.page);
         if(translating && $('#target-language').value!==a.language)return toast('请先暂停翻译，再切换到这条批注的语言。');
@@ -861,11 +865,29 @@ for(const root of [$('#pdf-scroll'),$('#translation-view')])root.addEventListene
   clearTimeout(readingSaveTimer);readingSaveTimer=setTimeout(()=>{if(!opening)reading.save();},250);
 });
 $('#paragraphs').addEventListener('scroll',e=>{const el=e.target.closest('.translated-text');if(el)drawTranslationAnnotations(el);},true);
-$('#selection-toolbar').onmousedown=e=>{if(e.target.tagName!=='SELECT')e.preventDefault();};
+$('#selection-toolbar').onmousedown=e=>e.preventDefault();
 $('#highlight-selection').onclick=()=>addAnnotation('highlight');$('#underline-selection').onclick=()=>addAnnotation('underline');$('#note-selection').onclick=()=>openNote();
 $('#ask-selection').onclick=()=>{if(!selection)return;setQuote(selection.text);$('#selection-toolbar').hidden=true;$('#question').focus();$('#question').value=t('请解释这段文字的含义。');$('.assistant').scrollIntoView({block:'nearest'});};
 $('#clear-selection').onclick=()=>setQuote('');
-$('#note-form').onsubmit=async e=>{e.preventDefault();try{if(annotationEdit){await api(`/api/documents/${doc.id}/annotations/${annotationEdit.id}`,{method:'PATCH',body:{note:$('#note-text').value}});annotationEdit.note=$('#note-text').value;drawAnnotations(annotationEdit.page);renderDrawer();}else if(!await addAnnotation('highlight',$('#note-text').value))return;$('#note-dialog').close();}catch(error){toast(error.message,true);}};
+$('#note-form').onsubmit=async e=>{
+  e.preventDefault();
+  const editing=annotationEdit,note=$('#note-text').value,color=colors.note;
+  const submit=e.currentTarget.querySelector('[type=submit]');
+  if(submit.disabled)return;
+  submit.disabled=true;
+  try{
+    if(editing){
+      const changes={color};
+      if(note!==(editing.note||''))changes.note=note;
+      await api(`/api/documents/${doc.id}/annotations/${editing.id}`,{method:'PATCH',body:changes});
+      Object.assign(editing,changes);
+      drawAnnotations(editing.page);
+      if(drawer==='annotations')renderDrawer();
+    }else if(!await addAnnotation('highlight',note,color))return;
+    if(annotationEdit===editing)$('#note-dialog').close();
+  }catch(error){toast(error.message,true);}
+  finally{submit.disabled=false;}
+};
 $$('[data-drawer]').forEach(b=>b.onclick=()=>toggleDrawer(b.dataset.drawer).catch(e=>toast(e.message,true)));$('#close-drawer').onclick=closeDrawer;
 $('#settings').onclick=$('#model-status').onclick=openSettings;
 $$('.close-dialog').forEach(b=>b.onclick=()=>b.closest('dialog').close());
@@ -892,7 +914,9 @@ $('#resizer').onpointerup=()=>{resizing=false;document.body.style.userSelect='';
 $('#resizer').onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const width=$('.assistant').offsetWidth+(e.key==='ArrowLeft'?20:-20);document.documentElement.style.setProperty('--assistant-width',`${Math.max(300,Math.min(window.innerWidth*.55,width))}px`);if(doc&&$('#zoom').value==='fit')buildPages();}};
 window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(doc&&mode==='pdf'&&$('#zoom').value==='fit')buildPages().catch(e=>toast(e.message,true));},300);});
 window.addEventListener('beforeunload',e=>{reading.save();if(chatBusy||translating){e.preventDefault();e.returnValue='';}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#selection-toolbar').hidden=true;});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('#custom-color-dialog').open&&!$('#annotation-color-list').matches(':popover-open'))$('#selection-toolbar').hidden=true;
+});
 wireSuggestions();modelStatus();
 $('#system-language').value=getLocale();
 $('#system-language').onchange=()=>{

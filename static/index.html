@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/static/library.css?v=1">
   <link rel="stylesheet" href="/static/reading.css?v=1">
   <link rel="stylesheet" href="/static/updates.css?v=1">
-  <link rel="stylesheet" href="/static/note-dialog.css?v=2">
+  <link rel="stylesheet" href="/static/note-dialog.css?v=3">
   <link rel="stylesheet" href="/static/chat-math.css?v=1">
   <link rel="stylesheet" href="/static/appearance.css?v=1">
   <link rel="stylesheet" href="/static/startup.css?v=1">
@@ -94,7 +94,10 @@
 <input id="file-input" type="file" accept="application/pdf,.pdf" hidden>
 <input id="chat-image-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple hidden>
 <dialog id="image-dialog" class="image-dialog"><div class="image-preview-heading"><span class="image-preview-name"></span><button type="button" class="icon-button close-dialog" aria-label="关闭图片预览"><svg><use href="#i-x"/></svg></button></div><img alt="图片预览"></dialog>
-<div id="selection-toolbar" class="selection-toolbar" hidden><span id="selection-source"></span><button id="highlight-selection"><svg><use href="#i-highlight"/></svg>高亮</button><button id="underline-selection">下划线</button><button id="note-selection"><svg><use href="#i-note"/></svg>批注</button><button id="ask-selection"><svg><use href="#i-spark"/></svg>问 AI</button><select id="annotation-color" aria-label="批注颜色"><option value="#f4ca64">🟡</option><option value="#79cbb5">🟢</option><option value="#9db9ed">🔵</option><option value="#edacb8">🩷</option></select></div>
+<div id="selection-toolbar" class="selection-toolbar" hidden><span id="selection-source"></span><button id="highlight-selection"><svg><use href="#i-highlight"/></svg>高亮</button><button id="underline-selection">下划线</button><button id="note-selection"><svg><use href="#i-note"/></svg>批注</button><button id="ask-selection"><svg><use href="#i-spark"/></svg>问 AI</button>
+  <button type="button" class="color-trigger" id="annotation-color" aria-label="批注颜色" popovertarget="annotation-color-list"></button>
+</div>
+<div id="annotation-color-list" class="color-palette" popover="auto" role="group" aria-label="批注颜色"></div>
 <div id="model-options" class="model-options" popover="auto" role="dialog" aria-labelledby="model-options-title">
   <form id="model-options-form">
     <div class="model-options-heading"><div><h2 id="model-options-title">模型设置</h2><p id="model-options-connection"></p></div><button type="button" class="icon-button" popovertarget="model-options" popovertargetaction="hide" aria-label="关闭模型设置"><svg><use href="#i-x"/></svg></button></div>
@@ -140,7 +143,24 @@
   <div id="api-model-picker" class="model-field"><label for="api-model">实际模型 ID</label><input id="api-model" required autocomplete="off" placeholder="输入或选择模型 ID"></div>
   <label>思考强度<select id="api-reasoning" aria-describedby="api-reasoning-help"></select><small id="api-reasoning-help">不同模型支持的档位不同，不确定时选「跟随模型默认」。</small></label>
   <label>API Key<div class="key-field"><input id="api-key" type="password" autocomplete="off" placeholder="sk-…（本机无鉴权服务可留空）"><button id="toggle-key" type="button" class="text-button">显示</button></div></label><label class="checkbox-label"><input type="checkbox" id="remember-key">在此浏览器记住 API Key</label><small class="key-info">默认仅保存在当前页面内存；勾选后存入此浏览器本地存储。API Key 不写入文档或服务器文件。</small><div id="connection-result" class="connection-result" role="status"></div><div class="dialog-actions"><button id="test-connection" class="button" type="button">测试连接</button><button type="submit" class="button primary">保存设置</button></div></form></dialog>
-<dialog id="note-dialog" aria-labelledby="note-title"><form id="note-form"><div class="dialog-heading note-drag-handle" tabindex="0" role="group" aria-label="移动批注窗口" title="拖动标题栏移动，或聚焦后用方向键微调"><div><h2 id="note-title">记下你的想法</h2><p class="note-move-hint">拖动标题栏移动</p></div><button type="button" class="icon-button close-dialog" aria-label="关闭批注"><svg><use href="#i-x"/></svg></button></div><blockquote id="note-quote"></blockquote><textarea id="note-text" rows="6" placeholder="疑问、灵感，或一个值得追问的细节…" aria-label="批注内容"></textarea><div class="dialog-actions"><button type="submit" class="button primary">保存批注</button></div></form></dialog>
+<dialog id="note-dialog" aria-labelledby="note-title"><form id="note-form"><div class="dialog-heading note-drag-handle" tabindex="0" role="group" aria-label="移动批注窗口" title="拖动标题栏移动，或聚焦后用方向键微调"><div><h2 id="note-title">记下你的想法</h2><p class="note-move-hint">拖动标题栏移动</p></div><button type="button" class="icon-button close-dialog" aria-label="关闭批注"><svg><use href="#i-x"/></svg></button></div>
+  <blockquote id="note-quote"></blockquote><textarea id="note-text" rows="6" maxlength="12000" placeholder="疑问、灵感，或一个值得追问的细节…" aria-label="批注内容"></textarea>
+  <div class="dialog-actions">
+    <button type="button" class="color-trigger" id="note-color" popovertarget="note-color-list">批注颜色</button>
+    <button type="submit" class="button primary">保存批注</button>
+  </div>
+</form><div id="note-color-list" class="color-palette" popover="auto" role="group" aria-label="批注颜色"></div></dialog>
+<dialog id="custom-color-dialog" aria-labelledby="custom-color-title">
+  <form id="custom-color-form">
+    <div class="dialog-heading"><h2 id="custom-color-title">自定义颜色</h2><button type="button" class="icon-button close-dialog" aria-label="取消"><svg><use href="#i-x"/></svg></button></div>
+    <div class="custom-color-row">
+      <input type="color" id="custom-color" aria-label="选择颜色">
+      <input type="text" id="custom-color-hex" aria-label="HEX" placeholder="#RRGGBB" autocomplete="off" required pattern="#?[A-Fa-f0-9]{6}" maxlength="7" spellcheck="false">
+    </div>
+    <p>点击色块选色，或输入六位十六进制色值。</p>
+    <div class="dialog-actions"><button type="button" class="button close-dialog">取消</button><button type="submit" class="button primary">添加并选用</button></div>
+  </form>
+</dialog>
 <div id="toast" class="toast" role="status" hidden></div><div id="loading" class="loading" hidden><span class="spinner"></span><span id="loading-text">正在打开文档…</span></div><div id="drop-overlay" class="drop-overlay" hidden><svg><use href="#i-plus"/></svg><h2>放下 PDF，开始阅读</h2></div>
 <dialog id="update-restart-dialog" aria-labelledby="update-restart-title"><h2 id="update-restart-title">正在更新 Ai4PDF</h2><p id="update-restart-status" role="status">正在安装更新，请等待软件重新启动。</p><p>此页面会在更新完成后自动刷新。</p><div class="dialog-actions"><a href="https://github.com/Teslajia/Ai4PDF/releases/latest" target="_blank" rel="noopener noreferrer">发布页面 ↗</a><button type="button" class="button" id="update-return" hidden>重新连接</button></div></dialog>
 <script src="/static/startup.js?v=1" defer></script>

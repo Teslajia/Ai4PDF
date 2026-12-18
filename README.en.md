@@ -40,6 +40,12 @@ Interface and translation targets support **Simplified Chinese, Traditional Chin
 
 Original regions have an overlaid PDF text layer for selection and copying. The bilingual view preserves original PDF content and inserts web text translations; it does not create a newly typeset bilingual PDF.
 
+## What's new in v1.2.1
+
+- Click a mark in the original or translated text, then choose **Edit → Annotation color** to recolor a highlight, underline, or note. Saving preserves the selection and note. Annotations on the original keep their updated colors in exported PDFs.
+- The palette now uses color swatches so pink displays correctly on Windows even when emoji support is limited.
+- Select **+** at the bottom of the palette and use the color picker or enter a six-digit hex code. Custom colors are saved in this browser for both new and existing annotations.
+
 ## What's new in v1.2.0
 
 - The reader reloads when the updated service is ready. If an older tab stays on the update screen, Ai4PDF opens a new page after about 12 seconds. You can close the old tab.
@@ -132,7 +138,7 @@ Views share saved translations and annotations; switching does not trigger extra
 ### Windows 10 / 11, x64
 
 1. Open the [latest Release](https://github.com/Teslajia/Ai4PDF/releases/latest).
-2. Download and run `Ai4PDF-1.2.0-windows-x64-setup.exe`.
+2. Download and run `Ai4PDF-1.2.1-windows-x64-setup.exe`.
 3. Choose application and library folders. Select an empty folder or an existing Ai4PDF library.
 4. Start Ai4PDF. Your browser opens `http://127.0.0.1:8765/`.
 

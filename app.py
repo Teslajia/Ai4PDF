@@ -525,6 +525,12 @@ def get_image(doc_id,attachment_id):
     return send_file(path,mimetype=metadata['mime'],conditional=True)
 
 
+def annotation_color(value):
+    if not isinstance(value, str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
+        raise ValueError('无效颜色')
+    return value.lower()
+
+
 def validate_annotation(body, doc):
     page = int(body['page'])
     if page < 1 or page > doc['pageCount']:
@@ -541,9 +547,7 @@ def validate_annotation(body, doc):
             raise ValueError('批注坐标无效')
         if not (0 <= r[0] <= 1 and 0 <= r[1] <= 1 and 0 < r[2] <= 1 and 0 < r[3] <= 1):
             raise ValueError('批注超出页面')
-    color = body.get('color','#f4ca64')
-    if not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
-        raise ValueError('无效颜色')
+    color = annotation_color(body.get('color', '#f4ca64'))
     return {'id':uuid.uuid4().hex, 'page':page, 'kind':kind, 'rects':rects, 'quads':quads,
             'color':color, 'text':str(body.get('text',''))[:12000], 'note':str(body.get('note',''))[:12000], 'created':now()}
 
@@ -568,8 +572,9 @@ def validate_translation_annotation(body, doc, saved):
         raise ValueError('无效的译文选区')
     if text != body.get('text') or len(text)>12000:
         raise ValueError('译文选区与文字不匹配')
-    kind,color = body.get('kind','highlight'),body.get('color','#f4ca64')
-    if kind not in ('highlight','underline','note') or not re.fullmatch(r'#[0-9a-fA-F]{6}',color):
+    kind = body.get('kind','highlight')
+    color = annotation_color(body.get('color', '#f4ca64'))
+    if kind not in ('highlight','underline','note'):
         raise ValueError('无效批注样式')
     return {'id':uuid.uuid4().hex,'source':'translation','page':paragraph['page'],
             'paragraphId':paragraph['id'],'language':language,'translationText':original,
@@ -601,7 +606,13 @@ def edit_annotation(doc_id, annotation_id):
         if request.method == 'DELETE':
             s['annotations'].remove(a)
         else:
-            a['note'] = str(request.get_json().get('note',''))[:12000]
+            changes = request.get_json()
+            if not isinstance(changes, dict) or not ('note' in changes or 'color' in changes):
+                return fail('请提供批注内容或颜色')
+            if 'color' in changes:
+                a['color'] = annotation_color(changes['color'])
+            if 'note' in changes:
+                a['note'] = str(changes['note'])[:12000]
         write_json(folder(doc_id) / 'state.json', s)
         return jsonify(ok=True)
 
