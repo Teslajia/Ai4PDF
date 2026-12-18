@@ -40,6 +40,13 @@ Interface and translation targets support **Simplified Chinese, Traditional Chin
 
 Original regions have an overlaid PDF text layer for selection and copying. The bilingual view preserves original PDF content and inserts web text translations; it does not create a newly typeset bilingual PDF.
 
+## What's new in v1.1.9
+
+- A single long abstract and a multi-paragraph introduction now keep their own columns in bilingual view. Translation-only view reads the left column first. Titles, figures and tables that span the page stay full width.
+- Vertical arXiv identifiers remain visible in the PDF without a separate translation. Citations in the body remain translatable.
+
+Update through Settings → Software update and reopen the document. Existing body translations and annotations are preserved. Manually adjusted pages keep their layout until you restore automatic splitting.
+
 ## What's new in v1.1.8
 
 - **Indexed sets stay together:** tightly adjacent inline math fragments now use glyph and baseline evidence to avoid splits caused by a column boundary inferred from a table elsewhere on the page.
@@ -118,7 +125,7 @@ Views share saved translations and annotations; switching does not trigger extra
 ### Windows 10 / 11, x64
 
 1. Open the [latest Release](https://github.com/Teslajia/Ai4PDF/releases/latest).
-2. Download and run `Ai4PDF-1.1.8-windows-x64-setup.exe`.
+2. Download and run `Ai4PDF-1.1.9-windows-x64-setup.exe`.
 3. Choose application and library folders. Select an empty folder or an existing Ai4PDF library.
 4. Start Ai4PDF. Your browser opens `http://127.0.0.1:8765/`.
 

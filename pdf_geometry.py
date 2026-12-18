@@ -85,6 +85,12 @@ def drawing_has_ink(drawing):
     return stroke or filled
 
 
+def is_vertical_margin_stamp(line, bounds):
+    rect = fitz.Rect(line['bbox'])
+    return (abs(line.get('dir',(1,0))[0]) < .1 and rect.height > bounds.height*.3
+            and rect.width < rect.height*.15 and (rect.x1 < bounds.width*.1 or rect.x0 > bounds.width*.9))
+
+
 def infer_gutter(rectangles, width, minimum=2):
     boxes = [fitz.Rect(r) for r in rectangles]
     left = [r for r in boxes if r.x1 <= width*.55 and (r.x0+r.x1)/2 < width*.44]

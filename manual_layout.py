@@ -6,6 +6,7 @@ import math
 import re
 from collections import defaultdict,deque
 import pymupdf as fitz
+from pdf_geometry import is_vertical_margin_stamp
 from translation_policy import page_policy,line_key,normalized
 
 
@@ -39,9 +40,7 @@ def page_lines(page,paragraphs,fresh):
             raw_rect=fitz.Rect(line['bbox'])
             # A vertical margin stamp may cross many automatic slices. It is
             # still rendered, but must not veto editing unrelated body blocks.
-            margin_stamp=(abs(line.get('dir',(1,0))[0])<.1 and raw_rect.height>page.cropbox.height*.3
-                          and raw_rect.width<raw_rect.height*.15
-                          and (raw_rect.x1<page.cropbox.width*.1 or raw_rect.x0>page.cropbox.width*.9))
+            margin_stamp=is_vertical_margin_stamp(line,page.cropbox)
             rect=raw_rect*page.rotation_matrix
             result.append({'paragraphId':p['id'],'text':text,'rect':list(rect),
                            'protectBoundary':not margin_stamp,

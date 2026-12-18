@@ -8,7 +8,7 @@ import pymupdf as fitz
 from pdf_geometry import visible_drawings, visible_images, infer_gutter
 from translation_visuals import build_visuals
 
-VERSION = 13
+VERSION = 14
 
 
 def merged_intervals(intervals):
@@ -39,6 +39,39 @@ def safe_spanning_intervals(intervals, obstacles):
         if expanded==intervals:
             return expanded
         intervals=expanded
+
+
+def paired_prose_gutter(page, body):
+    """Recover columns when one side consists of a single long paragraph.
+
+    Require independently typeset rows in the same vertical band. Two short
+    labels or staggered indents are insufficient. Return the supporting
+    bands too, so unrelated full-width artwork keeps its original layout.
+    """
+    width = page.rect.width
+    boxes = [fitz.Rect(p['bbox']) for p in body]
+    left = [b for b in boxes if b.width >= width*.28 and b.x1 <= width*.55]
+    right = [b for b in boxes if b.width >= width*.28 and b.x0 >= width*.45]
+    pairs = [(l, r) for l in left for r in right if 8 < r.x0-l.x1 < width*.12
+             and min(l.y1,r.y1)-max(l.y0,r.y0) >= width*.055]
+    if not pairs:
+        return None, []
+
+    flags = fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
+    lines = [fitz.Rect(line['bbox']) * page.rotation_matrix
+             for block in page.get_text('dict',flags=flags)['blocks']
+             for line in block.get('lines',[]) if abs(line['dir'][0]) > .98]
+    supported = set()
+    bands = []
+    for l,r in pairs:
+        top,bottom = max(l.y0,r.y0),min(l.y1,r.y1)
+        def rows(box):
+            return {round((b.y0+b.y1)/2) for b in lines if b.width >= width*.22
+                    and box.contains(b) and top <= (b.y0+b.y1)/2 <= bottom}
+        if len(rows(l)) >= 4 and len(rows(r)) >= 4:
+            supported.update((tuple(l),tuple(r)))
+            bands.append((top,bottom))
+    return infer_gutter(supported,width,minimum=1), bands
 
 
 def build_layout(pdf, stored, fresh, protected_pages=()):
@@ -106,7 +139,12 @@ def build_layout(pdf, stored, fresh, protected_pages=()):
         # original pixels but use only translatable prose to locate the gutter.
         body = [p for p in paragraphs if p['bbox'] and len(p['text']) >= 70
                 and p.get('translatable', True) and p.get('translationKind', 'text') == 'text']
-        gutter = infer_gutter([p['bbox'] for p in body],bounds.width) if page.rotation in (0,180) else None
+        gutter = None
+        paired_bands = []
+        if page.rotation in (0,180):
+            gutter = infer_gutter([p['bbox'] for p in body],bounds.width)
+            if gutter is None:
+                gutter, paired_bands = paired_prose_gutter(page,body)
 
         zones = []
         if gutter is None:
@@ -121,6 +159,16 @@ def build_layout(pdf, stored, fresh, protected_pages=()):
                 cursor = hi
             if cursor < bounds.height:
                 zones.append((cursor, bounds.height, True))
+            if paired_bands:
+                # Only split an uninterrupted band that contains paired prose.
+                # Keep title matter, figures and blank space outside it full width.
+                combined = []
+                for top,bottom,two in zones:
+                    two = two and any(top <= lo and hi <= bottom for lo,hi in paired_bands)
+                    if combined and not two and not combined[-1][2]:
+                        top = combined.pop()[0]
+                    combined.append((top,bottom,two))
+                zones = combined
         used = set()
 
         def column_tiles(x0, y0, x1, y1):
@@ -163,7 +211,7 @@ def build_layout(pdf, stored, fresh, protected_pages=()):
                 continue
             columns = [column_tiles(0,top,gutter,bottom),column_tiles(gutter,top,bounds.width,bottom)] if two else [column_tiles(0,top,bounds.width,bottom)]
             rows.append({'columns':columns})
-        pages.append({'page':n,'width':bounds.width,'height':bounds.height,'twoColumns':gutter is not None,
+        pages.append({'page':n,'width':bounds.width,'height':bounds.height,'twoColumns':any(len(r['columns'])==2 for r in rows),
                       'rows':rows,'unplacedIds':[p['id'] for p in paragraphs if p['id'] not in used],
                       'visuals':build_visuals(page,protected_regions)})
     return {'version':VERSION,'pages':pages}

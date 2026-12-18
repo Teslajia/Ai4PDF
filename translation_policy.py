@@ -8,12 +8,12 @@ from statistics import median
 import hashlib
 import re
 import pymupdf as fitz
-from pdf_geometry import infer_gutter, column_of
+from pdf_geometry import infer_gutter, column_of, is_vertical_margin_stamp
 from table_regions import TABLE_CAPTION, captioned_tables
 from figure_regions import CAPTION, figure_regions
 from inline_math import inline_math
 
-VERSION = 12
+VERSION = 13
 MATH_FONT = re.compile(r'(?:CMMI|CMSY|CMEX|MSAM|MSBM|MATH|SYMBOL|MTEX|STIX.*(?:SY|EX))', re.I)
 EQUATION_NUMBER = re.compile(r'^\s*[（(]\s*\d{1,3}[a-z]?\s*[）)]\s*[,.;]?\s*$', re.I)
 
@@ -243,6 +243,8 @@ def page_policy(page):
             kind = 'figure'
         elif formula_line(line):
             kind = 'formula'
+        elif is_vertical_margin_stamp(line,bounds) and re.match(r'arXiv\s*:\s*\d{4}\.\d{4,5}(?:v\d+)?\b',text,re.I):
+            kind = 'page-marker'  # A vertical preprint stamp is not part of the abstract.
         elif text.isdigit() and (r.y0 < bounds.height*.15 or r.y1 > bounds.height*.85):
             kind = 'page-marker'
         else:

@@ -1,10 +1,76 @@
-"""Diagram labels must not move the gutter into a column of prose."""
+"""Keep independent prose columns separate without splitting diagrams or labels."""
 import io
 
 import pymupdf as fitz
+import pytest
 
 import app as server
 from test_app import client
+
+
+def sparse_columns(left_count=1, right_count=3, staggered=False, rotation=0):
+    with fitz.open() as pdf:
+        page = pdf.new_page(width=612, height=792)
+        page.insert_text((112, 65), 'A full width title above two independent columns', fontsize=17)
+        page.insert_text((140, 95), 'The citation arXiv:2402.12345v1 belongs to ordinary prose.', fontsize=10)
+        page.insert_text((28, 632), 'arXiv:2402.12345v1 [cs.CV] 22 Mar 2024', fontsize=18, rotate=90)
+        for x, label, count in ((58, 'Left', left_count), (317, 'Right', right_count)):
+            y = 165 if label=='Left' or not staggered else 420
+            page.insert_text((x, y-15), label+' heading', fontsize=12)
+            for i in range(count):
+                text = (f'{label} paragraph {i+1}. An independent paragraph presents the method and its results. '
+                        'Each column has several lines of prose with its own translation directly underneath. ')
+                copies = 2 if count>1 or staggered else 6
+                assert page.insert_textbox((x,y,x+237,y+380), text*copies, fontsize=10, fontname='tiro') >= 0
+                y += 145
+        page.insert_text((303, 755), '1', fontsize=10)
+        page.set_rotation(rotation)
+        return pdf.tobytes()
+
+
+@pytest.mark.parametrize('left_count,right_count,rotation',[(1,3,0),(3,1,0),(1,1,0),(1,1,180)])
+def test_long_single_paragraph_can_establish_a_column(client,left_count,right_count,rotation):
+    content = sparse_columns(left_count,right_count,rotation=rotation)
+    doc = client.post('/api/documents',data={'file':(io.BytesIO(content),'sparse.pdf')}).json
+    base = f"/api/documents/{doc['id']}"
+    page = client.get(base+'/layout').json['pages'][0]
+    assert page['twoColumns'] and not page['unplacedIds']
+    pairs = [row['columns'] for row in page['rows'] if len(row['columns'])==2]
+    assert len(pairs)==1
+    tiles = [tile for row in page['rows'] for column in row['columns'] for tile in column]
+    assert sum(fitz.Rect(t['rect']).get_area() for t in tiles)==pytest.approx(612*792)
+    paras = doc.get('translationParagraphs',doc['paragraphs'])
+    assert sorted(pid for t in tiles for pid in t['paragraphIds'])==sorted(p['id'] for p in paras)
+    for i,label in enumerate(('Left','Right')):
+        column = pairs[0][1-i if rotation else i]
+        expected = [p['id'] for p in paras if p['text'].startswith(label)]
+        assert len(expected)==(left_count if i==0 else right_count)+1
+        assert [pid for t in column for pid in t['paragraphIds'] if pid in expected]==(expected[::-1] if rotation else expected)
+        assert all(len(set(t['paragraphIds']) & set(expected))<=1 for t in column)
+    title = next(p for p in paras if 'full width title' in p['text'])
+    assert next(t for t in tiles if title['id'] in t['paragraphIds'])['rect'][::2]==[0,612]
+    assert next(p for p in paras if p['text'].startswith('The citation'))['translatable']
+    assert not next(p for p in paras if p['text'].startswith('arXiv:'))['translatable']
+
+
+def test_staggered_prose_is_not_a_pair_of_columns(client):
+    content = sparse_columns(1,1,staggered=True)
+    doc = client.post('/api/documents',data={'file':(io.BytesIO(content),'staggered.pdf')}).json
+    page = client.get(f"/api/documents/{doc['id']}/layout").json['pages'][0]
+    assert not page['twoColumns']
+    assert all(len(row['columns'])==1 for row in page['rows'])
+
+
+def test_aligned_short_labels_above_single_column_stay_together(client):
+    with fitz.open() as pdf:
+        page = pdf.new_page(width=612, height=792)
+        for x in (58,317):
+            label = 'Small label describes one option for the reader. Other features are summarized below.'
+            assert page.insert_textbox((x,80,x+237,150), label, fontsize=12, lineheight=1.8) >= 0
+        assert page.insert_textbox((58,180,554,440),'Full width discussion of the results and limitations. '*12,fontsize=11) >= 0
+        doc = client.post('/api/documents',data={'file':(io.BytesIO(pdf.tobytes()),'labels.pdf')}).json
+    page = client.get(f"/api/documents/{doc['id']}/layout").json['pages'][0]
+    assert not page['twoColumns']
 
 
 def diagram_above_columns():
