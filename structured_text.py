@@ -10,7 +10,7 @@ import secrets
 from statistics import median
 
 import pymupdf as fitz
-from pdf_geometry import infer_gutter, column_of, visible_drawings
+from pdf_geometry import infer_gutter, column_of, visible_drawings, page_text
 from inline_math import tex_chars
 
 MATH = re.compile(r'CMMI|CMSY|CMBX|MSAM|MSBM|MATH|SYMBOL', re.I)
@@ -74,7 +74,7 @@ def rect(items):
 
 def raw_lines(page):
     result=[];glyphs=extension_glyphs(page)
-    for block in page.get_text('rawdict',flags=fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']:
+    for block in page_text(page,'rawdict',fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']:
         for line in block.get('lines',[]):
             line=dict(line,spans=[s|{'text':''.join(c['c'] for c in s['chars'])} for s in line['spans']])
             for span in line['spans']:
@@ -302,12 +302,13 @@ def row_text(row,bars,size):
     return ''.join(chunks).strip(),complex_math
 
 
-def structured_paragraphs(pdf,paragraphs,fresh,analyses):
+def structured_paragraphs(pdf,paragraphs,fresh,analyses,progress=None):
     by_page=defaultdict(list);locations=defaultdict(list)
     for p in fresh:locations[(p['page'],p['text'])].append(p)
     for p in paragraphs:by_page[p['page']].append(p)
     replacements={};removed=set()
     for number,page in enumerate(pdf,1):
+        if progress:progress('paragraphs',number)
         own=by_page[number];owners=defaultdict(set)
         for p in own:
             found=locations.get((number,p['text']),[])

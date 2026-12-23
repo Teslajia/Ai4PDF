@@ -40,6 +40,13 @@ Interface and translation targets support **Simplified Chinese, Traditional Chin
 
 Original regions have an overlaid PDF text layer for selection and copying. The bilingual view preserves original PDF content and inserts web text translations; it does not create a newly typeset bilingual PDF.
 
+## What's new in v2.0.0
+
+- Start reading, selecting text, annotating and exporting marked PDFs while analysis runs in the background. Full-text search, AI chat and translation become available when it finishes.
+- The bar below the reader shows the current step and page. Choose **Cancel analysis** to keep reading or **Restart analysis** to try again. Analysis stays local and does not call the translation API.
+- Figures, equations and paragraphs share page data. Processing vector bounds as they arrive reduces repeated work and memory use on complex drawings.
+- Exiting stops the worker. After an unexpected shutdown, reopening the unfinished PDF starts analysis again. Valid caches, translations, manual splits and annotations are preserved.
+
 ## What's new in v1.2.1
 
 - Click a mark in the original or translated text, then choose **Edit → Annotation color** to recolor a highlight, underline, or note. Saving preserves the selection and note. Annotations on the original keep their updated colors in exported PDFs.
@@ -138,7 +145,7 @@ Views share saved translations and annotations; switching does not trigger extra
 ### Windows 10 / 11, x64
 
 1. Open the [latest Release](https://github.com/Teslajia/Ai4PDF/releases/latest).
-2. Download and run `Ai4PDF-1.2.1-windows-x64-setup.exe`.
+2. Download and run `Ai4PDF-2.0.0-windows-x64-setup.exe`.
 3. Choose application and library folders. Select an empty folder or an existing Ai4PDF library.
 4. Start Ai4PDF. Your browser opens `http://127.0.0.1:8765/`.
 

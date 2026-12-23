@@ -19,8 +19,10 @@ import pymupdf as fitz
 import requests
 from PIL import Image
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory, stream_with_context
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import Conflict, HTTPException
 
+from analysis import Analysis, cached, signature as paragraph_signature
+from extraction import extract
 from library import initial_location, catalog, trashed, register as register_library
 from runtime_paths import configuration_root, instance_id
 from version import VERSION
@@ -36,6 +38,7 @@ app = Flask(__name__, static_folder='static')
 frontend_ready = threading.Event()
 app.config['MAX_CONTENT_LENGTH'] = 110 * 1024 * 1024
 LOCK = threading.RLock()  # MuPDF is not thread-safe; serialize document operations.
+analysis = Analysis(sys.modules[__name__])
 IMAGE_MAX_BYTES = 10 * 1024 * 1024
 IMAGE_MAX_COUNT = 4
 
@@ -137,17 +140,25 @@ def write_json(path, value):
     temp.replace(path)
 
 
-def read_doc(doc_id):
+def basic_doc(doc_id):
     path = folder(doc_id) / 'document.json'
     d = json.loads(path.read_text(encoding='utf-8'))
     d['title'] = catalog(DATA)['documents'].get(doc_id, {}).get('title', d['title'])
+    return d
+
+
+def read_doc(doc_id, d=None, policy=None):
+    path = folder(doc_id) / 'document.json'
+    d = d or basic_doc(doc_id)
+    if d.get('analysisPending'):
+        raise Conflict('请先完成文档分析。')
     # Upgrade pre-release extraction only while no translated IDs depend on it.
     if d.get('extractionVersion', 1) < 2 and not state(doc_id)['translations']:
         with fitz.open(path.parent / 'original.pdf') as pdf:
             d['paragraphs'], d['pages'] = extract(pdf)
         d['extractionVersion'] = 2
         write_json(path, d)
-    policy = translation_policy(doc_id, d)
+    policy = policy or translation_policy(doc_id, d)
     d['paragraphs'] = [p | policy['paragraphs'].get(p['id'],{}) for p in d['paragraphs']]
     d['automaticParagraphs'] = policy.get('structuredParagraphs',d['paragraphs'])
     from manual_layout import apply_document
@@ -162,11 +173,10 @@ def read_manual(doc_id):
 def translation_policy(doc_id, d):
     from translation_policy import build_policy, VERSION
     path = folder(doc_id); cache = path / 'translation-policy.json'
-    signature = hashlib.sha256(json.dumps([(p['id'],p['text']) for p in d['paragraphs']],ensure_ascii=False).encode()).hexdigest()
-    if cache.exists():
-        result = json.loads(cache.read_text(encoding='utf-8'))
-        if result.get('version') == VERSION and result.get('signature') == signature:
-            return result
+    signature = paragraph_signature(d['paragraphs'])
+    result = cached(cache, VERSION, d['paragraphs'])
+    if result:
+        return result
     with fitz.open(path / 'original.pdf') as pdf:
         fresh, _ = extract(pdf, with_lines=True)
         result = build_policy(pdf, d['paragraphs'], fresh)
@@ -179,77 +189,63 @@ def state(doc_id):
     return json.loads((folder(doc_id) / 'state.json').read_text(encoding='utf-8'))
 
 
-def split_text(text, limit=2200):
-    while len(text) > limit:
-        cut = max(text.rfind('. ', 0, limit), text.rfind('。', 0, limit), text.rfind(' ', 0, limit))
-        cut = cut + 1 if cut > limit // 2 else limit
-        yield text[:cut].strip()
-        text = text[cut:].strip()
-    if text:
-        yield text
+def open_document(doc_id, retry=False):
+    """The browser can display original pages while translation data is prepared."""
+    import translation_policy as policy_module
+    import layout
+    import references
+    path = folder(doc_id)
+    d, saved = basic_doc(doc_id), state(doc_id)
+    policy = None
+    if request.args.get('background') == '1' or d.get('analysisPending') or retry:
+        extract_text = d.get('analysisPending') or (d.get('extractionVersion', 1) < 2 and not saved['translations'])
+        if not extract_text:
+            policy = cached(path/'translation-policy.json', policy_module.VERSION, d['paragraphs'])
+        if (not policy or not cached(path/'layout.json', layout.VERSION, policy.get('structuredParagraphs', d['paragraphs']))
+                or not cached(path/'references.json', references.VERSION)):
+            job = analysis.start(path, d, extract_text, retry)
+            return jsonify(d | {'state':saved, 'analysis':job})
+    return jsonify(read_doc(doc_id, d, policy) | {'state':saved})
 
 
-def extract(doc, with_lines=False):
-    paragraphs, pages = [], []
-    for number, page in enumerate(doc):
-        pages.append({'width': page.rect.width, 'height': page.rect.height, 'rotation': page.rotation})
-        blocks = [b for b in page.get_text('dict')['blocks'] if b.get('type') == 0]
-        width = page.cropbox.width
-        # Respect full-width headings/figures, then read the left and right columns.
-        left = [b for b in blocks if b['bbox'][2] < width * .58]
-        right = [b for b in blocks if b['bbox'][0] > width * .42]
-        if len(left) >= 3 and len(right) >= 3:
-            wide = sorted([b for b in blocks if b not in left and b not in right], key=lambda b:b['bbox'][1])
-            ordered, remaining = [], [b for b in blocks if b not in wide]
-            for divider in wide:
-                band = [b for b in remaining if b['bbox'][1] < divider['bbox'][1]]
-                ordered.extend(sorted(band, key=lambda b:(b['bbox'][0] > width*.42, b['bbox'][1])))
-                remaining = [b for b in remaining if b not in band]
-                ordered.append(divider)
-            blocks = ordered + sorted(remaining, key=lambda b:(b['bbox'][0] > width*.42, b['bbox'][1]))
-        else:
-            blocks.sort(key=lambda b:(round(b['bbox'][1]/4), b['bbox'][0]))
-        # Some PDF producers emit a separate text block per visual line.
-        # Join nearby lines of matching font and alignment before paragraph splitting.
-        merged = []
-        for block in blocks:
-            if merged and block.get('lines') and merged[-1].get('lines'):
-                previous = merged[-1]
-                a, b = previous['lines'][-1], block['lines'][0]
-                sa, sb = a['spans'][-1], b['spans'][0]
-                gap = b['bbox'][1] - a['bbox'][3]
-                same_style = sa['font'] == sb['font'] and abs(sa['size']-sb['size']) < .5
-                if same_style and -.5 <= gap <= max(3,sa['size']*.65) and abs(a['bbox'][0]-b['bbox'][0]) < 4:
-                    previous['lines'].extend(block['lines'])
-                    previous['bbox'] = tuple(fitz.Rect(previous['bbox']) | fitz.Rect(block['bbox']))
-                    continue
-            merged.append(block)
-        blocks = merged
-        for block in blocks:
-            groups, lines, previous = [], [], None
-            for line in block.get('lines', []):
-                text = ''.join(s['text'] for s in line['spans']).strip()
-                if not text:
-                    continue
-                if previous and line['bbox'][1] - previous['bbox'][3] > max(4, (line['bbox'][3]-line['bbox'][1])*.55):
-                    groups.append(lines); lines = []
-                lines.append((text, line['bbox'], line)); previous = line
-            if lines:
-                groups.append(lines)
-            for lines in groups:
-                bounds = fitz.Rect(lines[0][1])
-                for _, bbox, _ in lines[1:]:
-                    bounds |= fitz.Rect(bbox)
-                text = re.sub(r'(\w)-\s*\n(\w)', r'\1\2', '\n'.join(t for t, _, _ in lines))
-                text = re.sub(r'\s+', ' ', text).strip()
-                if not text:
-                    continue
-                for part in split_text(text):
-                    paragraph = {'id': f'p{number+1}-{len(paragraphs)}', 'page': number+1, 'text': part, 'bbox':list(bounds)}
-                    if with_lines:
-                        paragraph['_lines'] = [line for _,_,line in lines]
-                    paragraphs.append(paragraph)
-    return paragraphs, pages
+@app.before_request
+def await_legacy_request():
+    # Synchronous clients may request an index just after a browser upload.
+    # Never wait inside LOCK or start a second MuPDF pass in a server thread.
+    if request.endpoint not in {'document', 'document_layout', 'document_references', 'manual_layout_page',
+                                'visual_image', 'translate', 'chat'}:
+        return
+    if request.endpoint == 'document' and request.args.get('background') == '1':
+        return
+    with LOCK:
+        path = folder(request.view_args['doc_id'])
+        job = analysis.jobs.get(path)
+    if job and job.status in ('queued', 'running'):
+        job.done.wait(4)
+    if job and job.status != 'ready' and request.endpoint != 'document':
+        raise Conflict('请先完成文档分析。')
+
+
+@app.get('/api/documents/<doc_id>/analysis')
+def analysis_status(doc_id):
+    with LOCK:
+        job = analysis.jobs.get(folder(doc_id))
+        # A page left open across a server restart should re-check the caches.
+        return jsonify(job.snapshot() if job else {'status':'reload'})
+
+
+@app.post('/api/documents/<doc_id>/analysis')
+def retry_analysis(doc_id):
+    with LOCK:
+        return open_document(doc_id, retry=True)
+
+
+@app.post('/api/documents/<doc_id>/analysis/cancel')
+def cancel_analysis(doc_id):
+    with LOCK:
+        path = folder(doc_id)
+        analysis.cancel(path, request.get_json()['id'], remember=True)
+        return analysis_status(doc_id)
 
 
 @app.get('/')
@@ -288,7 +284,7 @@ def upload():
         path = DATA / doc_id
         if (path / 'document.json').exists():
             library.restore_import(doc_id)
-            return jsonify(read_doc(doc_id) | {'state':state(doc_id)})
+            return open_document(doc_id)
         try:
             pdf = fitz.open(stream=content, filetype='pdf')
         except Exception:
@@ -298,23 +294,30 @@ def upload():
                 return fail('请先使用 PDF 工具解除密码，再导入。')
             if pdf.page_count == 0:
                 return fail('PDF 没有页面。')
-            paragraphs, pages = extract(pdf)
+            background = request.args.get('background') == '1'
+            if background:
+                paragraphs = []
+                pages = [dict(width=p.rect.width, height=p.rect.height, rotation=p.rotation) for p in pdf]
+            else:
+                paragraphs, pages = extract(pdf)
             name = (file.filename or 'document.pdf').replace('\\','/').split('/')[-1]
             data = {'id':doc_id, 'name':name, 'title':pdf.metadata.get('title') or name.removesuffix('.pdf'),
                     'pageCount':pdf.page_count, 'pages':pages, 'paragraphs':paragraphs,
                     'outline':pdf.get_toc(), 'created':now(), 'extractionVersion':2}
+            if background:
+                data['analysisPending'] = True
         path.mkdir(parents=True, exist_ok=True)
         (path / 'original.pdf').write_bytes(content)
         initial = {'annotations':[], 'translations':{}, 'messages':[], 'page':1}
         write_json(path / 'state.json', initial)
         write_json(path / 'document.json', data)
-        return jsonify(read_doc(doc_id) | {'state':initial})
+        return open_document(doc_id)
 
 
 @app.get('/api/documents/<doc_id>')
 def document(doc_id):
     with LOCK:
-        return jsonify(read_doc(doc_id) | {'state':state(doc_id)})
+        return open_document(doc_id)
 
 
 @app.get('/api/documents/<doc_id>/pdf')
@@ -349,7 +352,7 @@ def automatic_layout(doc_id,d):
     with LOCK:
         path = folder(doc_id)
         paragraphs=d.get('automaticParagraphs',d['paragraphs'])
-        signature = hashlib.sha256(json.dumps([(p['id'],p['text']) for p in paragraphs],ensure_ascii=False).encode()).hexdigest()
+        signature = paragraph_signature(paragraphs)
         cache = path / 'layout.json'
         if cache.exists():
             result = json.loads(cache.read_text(encoding='utf-8'))
@@ -401,7 +404,7 @@ def manual_layout_page(doc_id,number):
 def page_image(doc_id, page_number):
     with LOCK:
         path = folder(doc_id)
-        if page_number < 1 or page_number > read_doc(doc_id)['pageCount']:
+        if page_number < 1 or page_number > basic_doc(doc_id)['pageCount']:
             return fail('页码超出范围',404)
         cache = path / 'previews'
         cache.mkdir(exist_ok=True)
@@ -425,7 +428,7 @@ def update_state(doc_id):
                 return fail('对话记录过长。')
             s['messages'] = normalize_messages(doc_id,messages,100000)
         if 'page' in body:
-            s['page'] = max(1, min(int(body['page']), read_doc(doc_id)['pageCount']))
+            s['page'] = max(1, min(int(body['page']), basic_doc(doc_id)['pageCount']))
         write_json(folder(doc_id) / 'state.json', s)
         return jsonify(ok=True)
 
@@ -590,7 +593,7 @@ def add_annotation(doc_id):
         if body.get('source') == 'translation':
             annotation = validate_translation_annotation(body,read_doc(doc_id),s)
         else:
-            annotation = validate_annotation(body,read_doc(doc_id))
+            annotation = validate_annotation(body,basic_doc(doc_id))
         s['annotations'].append(annotation)
         write_json(folder(doc_id) / 'state.json', s)
         return jsonify(annotation)
@@ -620,7 +623,7 @@ def edit_annotation(doc_id, annotation_id):
 @app.get('/api/documents/<doc_id>/export')
 def export_pdf(doc_id):
     with LOCK:
-        d, s = read_doc(doc_id), state(doc_id)
+        d, s = basic_doc(doc_id), state(doc_id)
         with fitz.open(folder(doc_id) / 'original.pdf') as pdf:
             for a in s['annotations']:
                 if a.get('source') == 'translation':

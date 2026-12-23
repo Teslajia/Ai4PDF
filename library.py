@@ -239,6 +239,10 @@ class Library:
                     tags = clean_tags(body.get('tags', []))
                 if action == 'trash':
                     changes['deletedAt'] = s.now()
+                    for doc_id in ids:
+                        job = s.analysis.jobs.pop(s.DATA/doc_id, None)
+                        if job:
+                            job.status = 'cancelled'
                 if action == 'restore':
                     changes['deletedAt'] = None
                 if action == 'purge':
@@ -305,6 +309,8 @@ class Library:
                     raise Conflict('文档库正在迁移，请稍后操作。')
                 if body.get('source') != str(s.DATA.resolve()):
                     raise Conflict('文档库位置已变化，请重新打开设置。')
+                if any(job.status in ('queued', 'running') for job in s.analysis.jobs.values()):
+                    raise Conflict('请等待文档分析完成或取消分析后再迁移。')
                 source, target = self.validate_target(body.get('target'))
                 self.update_job(status='running', source=str(source), target=str(target), copied=0, total=0, completedFiles=0, files=0, error=None)
                 threading.Thread(target=self.migrate, args=(source, target), daemon=True).start()

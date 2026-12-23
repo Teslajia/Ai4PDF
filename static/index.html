@@ -81,6 +81,12 @@
       <div class="translation-display"><label>显示方式 <select id="translation-display"><option value="layout">原版图文</option><option value="text">纯文字</option></select></label><span id="translation-display-hint" role="status">保留原文图片、公式和栏结构，在对应内容后插入译文。</span><button type="button" id="retry-layout" class="text-button" hidden>重新加载图表</button></div>
       <div id="paragraphs"></div>
     </div>
+    <div id="analysis-status" hidden>
+      <span id="analysis-phase" role="status"></span>
+      <progress id="analysis-progress" aria-label="文档分析进度"></progress>
+      <span id="analysis-page"></span>
+      <button id="analysis-action" class="text-button" type="button">取消分析</button>
+    </div>
     <footer class="reader-footer"><button id="reading-back" class="text-button" hidden>返回阅读位置</button><span id="reader-hint">PDF 保存在本机 · AI 仅连接你设置的服务</span><span id="reader-meta">专注阅读，自由探索</span></footer>
   </section>
   <div id="resizer" class="resizer" role="separator" tabindex="0" aria-label="调整 AI 面板宽度" aria-orientation="vertical"></div>

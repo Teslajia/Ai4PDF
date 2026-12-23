@@ -2,7 +2,7 @@
 import re
 
 import pymupdf as fitz
-from pdf_geometry import infer_gutter
+from pdf_geometry import infer_gutter, table_options
 
 TABLE_CAPTION = re.compile(r'^\s*(?:(?:table|tab\.)\s+(?:\d+[A-Za-z]?|[IVXLCDM]+)\b|[表표]\s*\d+)', re.I)
 
@@ -71,7 +71,7 @@ def captioned_tables(page,lines):
         # Table detection uses the displayed orientation; prose extraction uses
         # unrotated coordinates. Normalize only this in-memory page operation.
         page.set_rotation(0)
-        for table in page.find_tables().tables:
+        for table in page.find_tables(**table_options(page)).tables:
             if table.col_count<2 or table.row_count<2:continue
             body=fitz.Rect(table.bbox)
             header=fitz.Rect(table.header.bbox)

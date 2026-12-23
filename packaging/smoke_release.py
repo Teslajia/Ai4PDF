@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 import pymupdf
@@ -67,7 +68,18 @@ def main(executable, browser_check=False):
             return response
 
         try:
-            process = start()
+            # The next launch may overlap shutdown, while the previous process
+            # still owns the instance lock but no longer serves HTTP.
+            from desktop import InstanceLock
+            home.mkdir(parents=True, exist_ok=True)
+            previous = InstanceLock(home / 'desktop.lock')
+            assert previous.acquire()
+            release_lock = threading.Timer(2, previous.close)
+            release_lock.start()
+            try:
+                process = start()
+            finally:
+                release_lock.join()
             assert get('/api/health').json()['version'] == VERSION
             assert 'waitress' in get('/').headers.get('Server', '').lower()
             assert get('/api/documents').json() == []
@@ -104,10 +116,20 @@ def main(executable, browser_check=False):
                 quad = page.search_for('annotation')[0].quad * ~page.transformation_matrix
                 coords = [v for point in quad for v in point]
                 original = pdf.tobytes()
-            response = session.post(url + '/api/documents', files={'file': ('smoke.pdf', original, 'application/pdf')}, timeout=60)
+            response = session.post(url + '/api/documents?background=1', files={'file': ('smoke.pdf', original, 'application/pdf')}, timeout=60)
             assert response.status_code == 200, response.text
             doc = response.json()
             path = '/api/documents/' + doc['id']
+            assert doc['analysis']['status'] == 'queued'
+            assert get(path + '/pdf').content == original
+            deadline = time.monotonic() + 30
+            while True:
+                status = get(path + '/analysis').json()['status']
+                if status == 'ready':
+                    break
+                assert status in ('queued', 'running') and time.monotonic() < deadline, status
+                time.sleep(.1)
+            assert get(path + '?background=1').json()['paragraphs']
             layout=get(path + '/layout').json()
             visuals=layout['pages'][0]['visuals']
             assert visuals and visuals[0]['kind']=='figure'
@@ -133,11 +155,30 @@ def main(executable, browser_check=False):
                 time.sleep(.1)
             assert job['status'] == 'done', job
             assert (home / 'library-location.json').exists()
+            # Simulate Task Manager ending just the server during import. This
+            # temporary profile must recover without losing notes or the PDF.
+            with pymupdf.open() as pdf:
+                for n in range(50):
+                    pdf.new_page().insert_text((45,80), f'Page {n+1} of an interrupted background analysis.')
+                interrupted = pdf.tobytes()
+            pending = session.post(url + '/api/documents?background=1',
+                                   files={'file': ('interrupted.pdf', interrupted)}, timeout=30).json()
+            second_path = '/api/documents/' + pending['id']
+            assert pending['analysisPending']
+            assert get(second_path + '/pdf').content == interrupted
             process.terminate()
             process.wait(timeout=15)
             process = start()
             assert Path(get('/api/library/storage').json()['path']) == target
             assert get(path).json()['state']['annotations'][0]['note'] == '打包验证'
+            reopened = get(second_path + '?background=1').json()
+            if reopened.get('analysis'):
+                assert reopened['analysis']['id'] != pending['analysis']['id']
+                deadline = time.monotonic() + 45
+                while get(second_path + '/analysis').json()['status'] != 'ready':
+                    assert time.monotonic() < deadline, 'Interrupted import did not recover'
+                    time.sleep(.1)
+            assert len(get(second_path).json()['paragraphs']) == 50
             assert session.get(url + '/api/health', headers={'Origin': 'https://example.com'}, timeout=10).status_code == 403
             if browser_check:
                 from playwright.sync_api import sync_playwright, expect

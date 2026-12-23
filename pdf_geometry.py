@@ -1,9 +1,128 @@
 """Shared geometric guards for PDF layout and translation classification."""
+from contextlib import contextmanager
+from contextvars import ContextVar
 from statistics import median
 import pymupdf as fitz
 
 
+_cache = ContextVar('geometry', default=None)
+
+
+@contextmanager
+def geometry_cache(pdf):
+    """Reuse only immutable analysis data for one open document, never across imports."""
+    token = _cache.set((pdf, {}))
+    try:
+        yield
+    finally:
+        _cache.reset(token)
+
+
+def _page_cache(page):
+    active = _cache.get()
+    if active and page.parent is active[0]:
+        return active[1].setdefault(page.number, {})
+    return {}
+
+
+def page_text(page, mode, flags):
+    # Each extractor gets fresh dictionaries. Keep the native TextPage (and its
+    # owning Page) only for identical flags, without image buffers.
+    cache = _page_cache(page)
+    key = ('text', flags)
+    if key not in cache:
+        cache[key] = page, page.get_textpage(flags=flags)
+    owner, text = cache[key]
+    return owner.get_text(mode, textpage=text)
+
+
+def _paths(page):
+    """Collect bounds as paths arrive, without materializing millions of Points."""
+    cache = _page_cache(page)
+    if 'paths' in cache:
+        return cache['paths']
+    paths = []
+    previous_fill = None
+
+    def collect(path):
+        nonlocal previous_fill
+        items = path.get('items', [])
+        kind = path['type']
+        # The callback emits fill and stroke separately. Recreate MuPDF's
+        # combined path so a filled shape cannot become a fraction rule.
+        if (kind == 's' and previous_fill is not None and previous_fill == items
+                and paths[-1]['level'] == path['level']):
+            paths[-1].update(type='fs', color=path.get('color'),
+                             stroke_opacity=path.get('stroke_opacity'))
+            previous_fill = None
+            return
+        previous_fill = items if kind == 'f' else None
+        summary = {key: value for key, value in path.items() if key not in ('items', 'dashes')}
+        summary['rect_only'] = all(item[0] == 're' for item in items)
+        summary['segments'] = len(items)
+        paths.append(summary)
+
+    try:
+        page.get_cdrawings(extended=True, callback=collect)
+    except TypeError as exc:
+        if 'callback' not in str(exc):
+            raise
+        # Older PyMuPDF versions support compact paths without streaming.
+        for path in page.get_cdrawings(extended=True):
+            collect(path)
+    cache['paths'] = paths
+    return paths
+
+
+def table_options(page):
+    """Avoid a second, unbounded get_drawings() inside find_tables on dense pages."""
+    if sum(p['segments'] for p in _paths(page)) < 50000:
+        return {}
+    paths = []
+    previous_fill = None
+
+    def collect(path):
+        nonlocal previous_fill
+        items = path['items']
+        close = bool(path.get('closePath') and items and items[0][0] == items[-1][0] == 'l')
+        if path['type'] == 's' and previous_fill is not None and previous_fill == items:
+            paths[-1].update(type='fs', color=path.get('color'), width=path.get('width'),
+                             closePath=close)
+            previous_fill = None
+            return
+        previous_fill = items if path['type'] == 'f' else None
+        # MuPDF uses the bounding box of every path, but only straight edges,
+        # rectangles and quads contribute grid lines. A curve at either end
+        # prevents an implicit closing edge between two internal lines.
+        rules = []
+        for item in items:
+            if item[0] == 'l':
+                rules.append(('l', fitz.Point(item[1]), fitz.Point(item[2])))
+            elif item[0] == 're':
+                rules.append(('re', fitz.Rect(item[1]).normalize(), *item[2:]))
+            elif item[0] == 'qu':
+                rules.append(('qu', fitz.Quad(item[1])))
+        paths.append(dict(type=path['type'], rect=fitz.Rect(path['rect']), items=rules,
+                          closePath=close, width=path.get('width'), color=path.get('color'),
+                          fill=path.get('fill')))
+
+    try:
+        page.get_cdrawings(callback=collect)
+    except TypeError as exc:
+        if 'callback' not in str(exc):
+            raise
+        return {}
+    return {'paths': paths}
+
+
 def visible_images(page):
+    cache = _page_cache(page)
+    if 'images' not in cache:
+        cache['images'] = list(_image_boxes(page))
+    yield from cache['images']
+
+
+def _image_boxes(page):
     """Use PDF clip scopes for image obstacles, in unrotated coordinates.
 
     Image metadata reports the complete bitmap even when a Form XObject crops
@@ -14,7 +133,7 @@ def visible_images(page):
     if not images:return
     clipped=[]
     try:
-        if any(d['type']=='clip' for d in page.get_drawings(extended=True)):
+        if any(d['type']=='clip' for d in _paths(page)):
             m=fitz.mupdf
             class ImageDevice(m.FzDevice2):
                 def __init__(self):
@@ -57,7 +176,7 @@ def visible_drawings(page):
     """
     bounds=fitz.Rect(0,0,page.cropbox.width,page.cropbox.height)
     scopes=[]
-    for drawing in page.get_drawings(extended=True):
+    for drawing in _paths(page):
         level=drawing['level']
         while scopes and scopes[-1][0]>=level:scopes.pop()
         clip,opacity=scopes[-1][1:] if scopes else (bounds,1)
@@ -81,7 +200,7 @@ def drawing_has_ink(drawing):
     # White backing rectangles often extend outside a figure's actual column.
     # They remain in the page image, but must not join unrelated content blocks.
     if filled and not stroke and all(c >= .995 for c in fill):
-        return not all(item[0] == 're' for item in drawing.get('items',[]))
+        return not drawing['rect_only']
     return stroke or filled
 
 

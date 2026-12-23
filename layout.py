@@ -5,7 +5,7 @@ and graphic bounding boxes only decide safe places to insert translations.
 """
 from collections import defaultdict, deque
 import pymupdf as fitz
-from pdf_geometry import visible_drawings, visible_images, infer_gutter
+from pdf_geometry import visible_drawings, visible_images, infer_gutter, page_text
 from translation_visuals import build_visuals
 
 VERSION = 14
@@ -59,7 +59,7 @@ def paired_prose_gutter(page, body):
 
     flags = fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
     lines = [fitz.Rect(line['bbox']) * page.rotation_matrix
-             for block in page.get_text('dict',flags=flags)['blocks']
+             for block in page_text(page,'dict',flags)['blocks']
              for line in block.get('lines',[]) if abs(line['dir'][0]) > .98]
     supported = set()
     bands = []
@@ -74,7 +74,7 @@ def paired_prose_gutter(page, body):
     return infer_gutter(supported,width,minimum=1), bands
 
 
-def build_layout(pdf, stored, fresh, protected_pages=()):
+def build_layout(pdf, stored, fresh, protected_pages=(), progress=None):
     # Match existing IDs by text, not position: translations must never be reassigned.
     locations = defaultdict(deque)
     for p in fresh:
@@ -86,6 +86,7 @@ def build_layout(pdf, stored, fresh, protected_pages=()):
         by_page[p['page']].append(dict(p, bbox=bbox))
     pages = []
     for n, page in enumerate(pdf, 1):
+        if progress:progress('layout',n)
         bounds = page.rect
         protected_regions=next((item['regions'] for item in protected_pages if item['page']==n),[])
         paragraphs = by_page[n]
@@ -105,9 +106,9 @@ def build_layout(pdf, stored, fresh, protected_pages=()):
                 if hits:
                     p['bbox'] = list(displayed(hits[0]))
         if any(p.get('structured') for p in paragraphs):
-            text_boxes=[line['bbox'] for block in page.get_text('dict',flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks'] for line in block.get('lines',[])]
+            text_boxes=[line['bbox'] for block in page_text(page,'dict',fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks'] for line in block.get('lines',[])]
         else:
-            text_boxes=[b[:4] for b in page.get_text('blocks')]
+            text_boxes=[b[:4] for b in page_text(page,'blocks',fitz.TEXTFLAGS_BLOCKS)]
         for b in text_boxes:
             rect = displayed(b[:4])
             # A vertical margin stamp must not merge an entire page into one slice.

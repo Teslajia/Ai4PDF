@@ -2,7 +2,7 @@
 import re
 
 import pymupdf as fitz
-from pdf_geometry import infer_gutter
+from pdf_geometry import infer_gutter, page_text
 
 VERSION = 2
 HEADING = re.compile(r'^(?:\d+[.\s]*)?(?:references|bibliography|参考文献|參考文獻|参考文獻|참고\s*문헌)\s*[:：]?$', re.I)
@@ -26,11 +26,12 @@ def normalized(page, rect):
     return [r.x0/page.rect.width, r.y0/page.rect.height, r.x1/page.rect.width, r.y1/page.rect.height]
 
 
-def build_references(pdf):
+def build_references(pdf,progress=None):
     pages = []
     for page in pdf:
+        if progress:progress('references',page.number+1)
         lines = []
-        for block in page.get_text('dict', flags=fitz.TEXTFLAGS_TEXT)['blocks']:
+        for block in page_text(page,'dict',fitz.TEXTFLAGS_TEXT)['blocks']:
             for line in block.get('lines', []):
                 text = ''.join(s['text'] for s in line['spans']).strip()
                 if text:

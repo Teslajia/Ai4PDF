@@ -88,17 +88,18 @@ def run(args):
     url = f'http://127.0.0.1:{args.port}'
     identity = instance_id(home)
     lock = InstanceLock(home / 'desktop.lock')
-    if not lock.acquire():
-        # A second click during startup waits for the first instance to become ready.
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            if healthy(url, identity):
-                if not args.no_browser:
-                    webbrowser.open(url)
-                return 0
-            time.sleep(.2)
-        show_error('Ai4PDF 正在启动或使用其他端口，请稍后再试。\nAi4PDF is starting or is using another port.', args.no_tray)
-        return 1
+    # The previous instance may be exiting, not starting. Retry the OS lock
+    # rather than waiting for a health check on a server that has shut down.
+    deadline = time.monotonic() + 20
+    while not lock.acquire():
+        if healthy(url, identity):
+            if not args.no_browser:
+                webbrowser.open(url)
+            return 0
+        if time.monotonic() >= deadline:
+            show_error('Ai4PDF 正在启动或使用其他端口，请稍后再试。\nAi4PDF is starting or is using another port.', args.no_tray)
+            return 1
+        time.sleep(.2)
     server = None
     icon = None
     reconnect_timer = None
@@ -108,7 +109,7 @@ def run(args):
             if probe.connect_ex(('127.0.0.1', args.port)) == 0:
                 show_error(f'端口 {args.port} 已被使用，请先退出旧版 Ai4PDF 或占用此端口的程序。\nPort {args.port} is in use. Close the previous app, then try again.', args.no_tray)
                 return 1
-        from app import app, LOCK, updater, frontend_ready
+        from app import app, LOCK, updater, frontend_ready, analysis
         from desktop_update import installed_directory, handoff, just_updated
         directory = installed_directory()
         if directory:
@@ -178,6 +179,7 @@ def run(args):
         if reconnect_timer:
             reconnect_timer.cancel()
         if server:
+            analysis.shutdown()
             server.task_dispatcher.shutdown(timeout=15)
             # A library migration can outlive its HTTP request; let its atomic commit finish.
             from app import LOCK
@@ -200,4 +202,6 @@ def main():
 
 
 if __name__ == '__main__':
+    from multiprocessing import freeze_support
+    freeze_support()
     sys.exit(main())

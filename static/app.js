@@ -105,15 +105,82 @@ async function importFile(file) {
   if (chatBusy || translating) return toast('请先停止问答或暂停翻译，再切换文档。');
   if (file.size > 100*1024*1024) return toast('PDF 最大支持 100 MB。',true);
   opening=true; busyLoading(true);
-  try { const form=new FormData(); form.append('file', file); const data=await api('/api/documents',{method:'POST',body:form}); await openDocument(data); }
+  try { const form=new FormData(); form.append('file', file); const data=await api('/api/documents?background=1',{method:'POST',body:form}); await openDocument(data); }
   catch(e) { toast(e.message,true); } finally { opening=false; busyLoading(false); $('#file-input').value=''; }
 }
 async function openById(id) {
   if (opening) return;
   if (chatBusy || translating) return toast('请先停止问答或暂停翻译，再切换文档。');
   opening=true; busyLoading(true);
-  try { await openDocument(await api(`/api/documents/${id}`)); }
+  try { await openDocument(await api(`/api/documents/${id}?background=1`)); }
   catch(e) { toast(e.message,true); } finally { opening=false; busyLoading(false); }
+}
+let analysisTimer,analysisGeneration=0;
+const phases={text:'提取文字',regions:'识别图表与公式',paragraphs:'整理段落',layout:'生成翻译排版',references:'索引参考文献'};
+function showAnalysis(job){
+  clearTimeout(analysisTimer);
+  $('#analysis-status').hidden=!job;
+  $('#translation-tab').disabled=$('#translated-tab').disabled=!!job;
+  if(!chatBusy)$('#send').disabled=!!job;
+  if(!job)return;
+  const active=['running','queued'].includes(job.status);
+  $('#context-status').innerHTML=icon('file')+(active?'正在准备翻译排版':'原文 PDF');
+  const label={queued:'等待后台分析',cancelled:'分析已取消，仍可阅读和批注原文',failed:'分析未完成，原文和批注已保留'};
+  $('#analysis-phase').textContent=label[job.status]||phases[job.phase];
+  $('#analysis-action').disabled=false;
+  $('#analysis-action').textContent=active?'取消分析':'重新分析';
+  const bar=$('#analysis-progress');
+  bar.hidden=!active;
+  const steps=Object.keys(phases);
+  if(job.page){
+    bar.max=steps.length*job.total;
+    bar.value=steps.indexOf(job.phase)*job.total+job.page-1;
+  }else bar.removeAttribute('value');
+  $('#analysis-page').textContent=active&&job.page?'第 '+job.page+' / '+job.total+' 页':'';
+  if(active)analysisTimer=setTimeout(()=>monitorAnalysis(),350);
+}
+async function monitorAnalysis(action='poll'){
+  const owner=doc, generation=++analysisGeneration;
+  const current=()=>owner===doc&&generation===analysisGeneration;
+  clearTimeout(analysisTimer);
+  if(!owner?.analysis)return;
+  const base='/api/documents/'+owner.id;
+  try{
+    let data;
+    if(action==='retry')data=await api(base+'/analysis',{method:'POST'});
+    else{
+      const job=action==='cancel'?await api(base+'/analysis/cancel',{method:'POST',body:{id:owner.analysis.id}}):await api(base+'/analysis');
+      if(!current())return;
+      if(!['ready','reload'].includes(job.status)){owner.analysis=job;showAnalysis(job);return;}
+      data=await api(base+'?background=1');
+    }
+    if(!current())return;
+    if(data.analysis){owner.analysis=data.analysis;showAnalysis(data.analysis);return;}
+    const links=await api(base+'/references').catch(()=>null);
+    if(!current())return;
+    // Preserve the live reader, including scroll, pending notes and page changes.
+    Object.assign(owner,data,{state:owner.state});
+    delete owner.analysis;
+    references.reset(links||undefined);
+    for(const [n,v] of pageViews)if(v.rendered)references.mount(v.el,n,v.viewport,v.annotations);
+    showAnalysis(null);
+    updateDocumentStats();
+    // Do not rebuild hidden translation cards here. Doing so would dismiss a
+    // selection or annotation menu while the reader is using the original.
+    if(drawer==='search')$('.search-input')?.oninput();
+  }catch{
+    if(current()&&owner.analysis){owner.analysis.status='failed';showAnalysis(owner.analysis);}
+  }
+}
+$('#analysis-action').onclick=()=>{
+  $('#analysis-action').disabled=true;
+  monitorAnalysis(['running','queued'].includes(doc.analysis.status)?'cancel':'retry');
+};
+function updateDocumentStats(){
+  if(!doc.analysis)$('#context-status').innerHTML=icon('file')+`${doc.pageCount} 页 · ${doc.paragraphs.length} 段`;
+  $('#reader-meta').textContent=doc.analysis?'原文 PDF':`${doc.pageCount} 页 · ${doc.paragraphs.length} 个文字段落`;
+  $('#reader-hint').textContent=doc.analysis?'可先阅读和批注原文':doc.paragraphs.length?'选中文字即可高亮、批注或向 AI 提问':'未提取到文字：扫描版需要先进行 OCR';
+  if(!doc.analysis&&!doc.paragraphs.length)toast('这份 PDF 没有可提取的文字。可阅读原版，翻译和文字问答需要先 OCR。',true);
 }
 async function openDocument(data) {
   reading.save();
@@ -142,23 +209,21 @@ async function openDocument(data) {
   readingHistory=[];lastViewSwitch=null;clearTimeout(readingSaveTimer);$('#reading-back').hidden=true;references.reset();
   const savedPosition=reading.load();
   pageViews=new Map();$('#pages').replaceChildren();$('#paragraphs').replaceChildren();
-  try{references.reset(await api(`/api/documents/${doc.id}/references`));}catch{toast('无法加载参考文献索引，PDF 原有链接仍可使用。',true);}
+  if(!doc.analysis)try{references.reset(await api(`/api/documents/${doc.id}/references`));}catch{toast('无法加载参考文献索引，PDF 原有链接仍可使用。',true);}
   clearTimeout(toastTimer);$('#toast').hidden=true;
   localStorage.setItem('paperdesk.last',doc.id);
   $('#doc-title').dataset.userContent='';$('#doc-title').textContent=doc.title; $('#doc-title').title=doc.name;
   $('#save-status').textContent='阅读记录已保存到本机'; $('#page-total').textContent=doc.pageCount;
   $('#page-number').max=doc.pageCount; $('#page-number').value=currentPage;
   for (const id of ['export','prev','next','page-number']) $(`#${id}`).disabled=false;
-  $('#welcome').hidden=true; $('#context-status').innerHTML=icon('file')+`${doc.pageCount} 页 · ${doc.paragraphs.length} 段`;
-  $('#reader-meta').textContent=`${doc.pageCount} 页 · ${doc.paragraphs.length} 个文字段落`;
-  $('#reader-hint').textContent=doc.paragraphs.length ? '选中文字即可高亮、批注或向 AI 提问' : '未提取到文字：扫描版需要先进行 OCR';
+  $('#welcome').hidden=true;showAnalysis(doc.analysis);updateDocumentStats();
   restoreTranslationRange();
   renderMessages(); updateAnnotationCount(); closeDrawer(); switchMode('pdf',{sync:false});
-  await buildPages(); renderParagraphs();
+  await buildPages();
   if(savedPosition)reading.restore(savedPosition,{exact:savedPosition.mode==='pdf'});
-  if (!doc.paragraphs.length) toast('这份 PDF 没有可提取的文字。可阅读原版，翻译和文字问答需要先 OCR。',true);
 }
 async function closeDocument(){
+  showAnalysis(null);
   reading.save();readingHistory=[];lastViewSwitch=null;clearTimeout(readingSaveTimer);$('#reading-back').hidden=true;references.reset();
   annotationActions.hide();
   clearTimeout(scrollTimer);clearTimeout(resizeTimer);renderGeneration++;bilingualGeneration++;
@@ -176,6 +241,7 @@ async function closeDocument(){
 }
 function switchMode(value,{sync=true}={}) {
   annotationActions.hide();
+  if(value!=='pdf'&&doc?.analysis)return toast('请先完成文档分析。');
   if (value!=='pdf' && !requireDoc()) return;
   const before=sync?reading.capture():null,oldMode=mode;
   if(before)reading.save(before);
@@ -266,7 +332,7 @@ async function renderPage(n,generation) {
     const layer=document.createElement('div'); layer.className='annotation-overlays'; v.el.append(layer);
     const annotations=await page.getAnnotations();
     if (generation!==renderGeneration) return;
-    references.mount(v.el,n,viewport,annotations);
+    v.annotations=annotations;references.mount(v.el,n,viewport,annotations);
     v.el.querySelector('.page-placeholder')?.remove(); v.rendered=true; drawAnnotations(n);
   } catch(error) {
     if(generation===renderGeneration)throw error;
@@ -439,6 +505,7 @@ async function renderDrawer() {
     area.innerHTML='<input class="search-input" placeholder="搜索关键词…" aria-label="搜索关键词"><div id="search-results"></div>';
     const input=area.querySelector('input');input.focus();input.oninput=()=>{
       const q=input.value.trim().toLowerCase(), result=$('#search-results');result.replaceChildren();if(!q)return;
+      if(doc.analysis){result.textContent='请先完成文档分析。';return;}
       const matches=doc.paragraphs.filter(p=>p.text.toLowerCase().includes(q));
       for(const p of matches.slice(0,100)){const b=document.createElement('button');b.className='document-card';const at=p.text.toLowerCase().indexOf(q);b.innerHTML=`<small>第 ${p.page} 页</small><strong>${escapeHTML(p.text.slice(Math.max(0,at-35),at+120))}</strong>`;b.onclick=()=>goPage(p.page);result.append(b);}
       if(!matches.length)result.innerHTML='<div class="drawer-empty">没有找到相关文字。</div>';
@@ -594,6 +661,7 @@ function renderLayoutPages(container) {
   }
 }
 function renderParagraphs(preserve=true) {
+  if(doc?.analysis)return;
   annotationActions.hide();
   if(!doc)return;
   const position=preserve&&mode!=='pdf'?reading.capture():null;
@@ -738,6 +806,7 @@ function renderMessages() {
 function wireSuggestions() {$$('[data-prompt]').forEach(b=>b.onclick=()=>{$('#question').value=t(b.dataset.prompt);$('#question').focus();});}
 async function sendChat(e) {
   e?.preventDefault();
+  if(doc?.analysis)return toast('请先完成文档分析。');
   if(chatBusy || !requireDoc() || !requireConfig())return;
   const question=$('#question').value.trim() || (chatImages.items.length?t('请结合论文解释这些图片。'):'');if(!question)return;
   if(chatImages.preparing)return toast('图片正在读取，请稍后发送。');

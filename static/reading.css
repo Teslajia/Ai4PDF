@@ -1,4 +1,10 @@
 .translation-only #paragraphs{max-width:850px;margin-inline:auto}
+#analysis-status:not([hidden]){display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex:none;padding:8px 22px;background:#f0f6ed;color:#375c49;border-bottom:1px solid var(--line);font-size:calc(12px * var(--font-toolbar,1))}
+#analysis-progress{accent-color:#226c55;flex:1;min-width:52px;height:6px;border:0;border-radius:6px;overflow:hidden;background:#d9e5d6}
+#analysis-progress::-webkit-progress-bar{background:#d9e5d6}
+#analysis-progress::-webkit-progress-value{background:#357a60}
+#analysis-page{font-variant-numeric:tabular-nums}
+#analysis-action{margin-left:auto;padding:3px 0;font:inherit;font-weight:600}
 .reader-toolbar{flex-wrap:wrap;height:auto;min-height:64px;padding-top:8px;padding-bottom:8px}
 .source-page-plane .link-overlays{position:absolute;inset:0;pointer-events:none;z-index:4}
 .reference-citation{color:inherit;text-decoration:underline;text-decoration-color:#77a18e;text-underline-offset:3px;cursor:pointer}

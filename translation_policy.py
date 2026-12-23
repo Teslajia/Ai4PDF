@@ -225,7 +225,8 @@ def mark_running_margins(pdf, analyses):
 
 
 def page_policy(page):
-    lines = [line for block in page.get_text('dict', flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']
+    from pdf_geometry import page_text
+    lines = [line for block in page_text(page,'dict',fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)['blocks']
              if block['type'] == 0 for line in block['lines'] if line_key(line)[1]]
     bounds = fitz.Rect(0, 0, page.cropbox.width, page.cropbox.height)
     tables, table_regions, table_captions = captioned_tables(page,lines)
@@ -304,7 +305,7 @@ def page_policy(page):
     return lines, kinds, [{'kind':'figure','bbox':list(r)} for r in figures] + [{'kind':'formula','bbox':list(r)} for r in equations] + table_regions
 
 
-def build_policy(pdf, stored, fresh):
+def build_policy(pdf, stored, fresh, progress=None):
     locations = defaultdict(deque)
     for p in fresh:
         locations[(p['page'],p['text'])].append(p)
@@ -313,7 +314,10 @@ def build_policy(pdf, stored, fresh):
         matches = locations[(p['page'],p['text'])]
         by_page[p['page']].append((p, matches.popleft() if matches else p))
     result = {'version':VERSION, 'paragraphs':{}, 'pages':[]}
-    analyses = [page_policy(page) for page in pdf]
+    analyses = []
+    for page in pdf:
+        if progress:progress('regions',page.number+1)
+        analyses.append(page_policy(page))
     mark_running_margins(pdf,analyses)
     for number,(lines,kinds,regions) in enumerate(analyses,1):
         result['pages'].append({'page':number,'regions':regions})
@@ -348,5 +352,5 @@ def build_policy(pdf, stored, fresh):
             }
     from structured_text import structured_paragraphs
     enriched=[p|result['paragraphs'][p['id']] for p in stored]
-    result['structuredParagraphs']=structured_paragraphs(pdf,enriched,fresh,analyses)
+    result['structuredParagraphs']=structured_paragraphs(pdf,enriched,fresh,analyses,progress)
     return result
