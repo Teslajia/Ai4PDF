@@ -203,5 +203,15 @@ def main():
 
 if __name__ == '__main__':
     from multiprocessing import freeze_support
-    freeze_support()
+    from multiprocessing.spawn import is_forking
+    try:
+        freeze_support()
+    except Exception:
+        # On Windows the child has to duplicate handles from the parent before
+        # it can start its target. Killing the parent in that interval raises
+        # here, before the worker's lifetime guard exists. A windowed frozen
+        # child must exit instead of waiting on a hidden PyInstaller dialog.
+        if is_forking(sys.argv):
+            sys.exit(1)
+        raise
     sys.exit(main())

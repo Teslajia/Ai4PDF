@@ -165,6 +165,12 @@ class Analysis:
                         raise EOFError()
                     continue
                 phase, value = receiver.recv()
+                if phase == 'complete':
+                    # Do not signal readiness while the child still owns the
+                    # working directory or executable. Wait outside LOCK.
+                    process.join(2)
+                    if process.exitcode != 0:
+                        raise RuntimeError('Worker did not exit cleanly')
                 with self.server.LOCK:
                     if job.status != 'running' or self.jobs.get(path) is not job:
                         return
@@ -180,8 +186,6 @@ class Analysis:
             sender.close()
             receiver.close()
             if process.pid:
-                if job.status == 'ready':
-                    process.join(.5)
                 if process.is_alive():
                     process.terminate()
                 process.join(2)
