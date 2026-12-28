@@ -2,7 +2,7 @@
 
 ## 给使用者
 
-- Windows 10 / 11，64 位（x64）。下载 `Ai4PDF-1.2.2-windows-x64-setup.exe`，双击安装，安装完成即可使用。
+- Windows 10 / 11，64 位（x64）。下载 `Ai4PDF-2.0.1-windows-x64-setup.exe`，双击安装，安装完成即可使用。
 - 无需安装 Python、Node.js 或单独下载前端依赖。默认浏览器中运行阅读界面，本地服务只监听 `127.0.0.1`。
 - 桌面及开始菜单提供 Ai4PDF 快捷方式。启动后自动打开界面，任务栏通知区域提供打开、检查更新、日志、开源许可与源码、退出菜单。关闭网页不会停止服务；退出请使用托盘菜单。
 - 安装默认无需管理员权限。安装向导分别提供「程序安装位置」和「本地文档库位置」：文档库可直接输入路径或点击「浏览」，例如 `D:\Ai4PDF Library`，支持中文及带空格的文件夹。可选空文件夹或已有的 Ai4PDF 文档库；普通 PDF 文件夹不会自动导入。安装完成后的首次启动立即使用所选位置。
@@ -14,13 +14,13 @@
 
 ## 软件内更新
 
-v2.0.0 不会自动提示版本号较低的 v1.2.2。请退出旧版，手动运行上方的安装包一次。v1.2.1 安装版可以在软件内检查更新。
+安装版 v2.0.0 和误标的 v1.2.2 都可以直接检查并升级至 v2.0.1。无需卸载或先安装过渡版本。
 
 从 v1.0.1 起，安装版可在「设置 → 软件更新」检查 GitHub 正式版。检查使用公开 Release API，不需要 GitHub 账号，也不发送文档、API Key 或个人配置。仅在点击检查/下载时联网，不会后台自动安装。
 
 下载安装包后校验 Release 的 SHA-256 信息；缺少校验值、文件不完整或校验失败时不会安装。点击「安装更新并重启」会等待旧进程退出，在相同安装目录升级，然后沿用原端口重新启动。文档库位置、PDF、批注、译文、对话及浏览器已保存设置保持不变。保存、翻译、问答或迁移未完成时不能开始安装。
 
-请继续使用原浏览器与访问地址；未勾选记住的 API Key 只在页面内存中，重启后需重新输入。源码版和便携版提供 Release 下载入口，按原方式手动更新。v1.0.0 没有更新入口，可退出旧程序后直接覆盖安装 v1.2.2，无需中间版本，无需卸载。
+请继续使用原浏览器与访问地址；未勾选记住的 API Key 只在页面内存中，重启后需重新输入。源码版和便携版提供 Release 下载入口，按原方式手动更新。v1.0.0 没有更新入口，可退出旧程序后直接覆盖安装 v2.0.1，无需中间版本，无需卸载。
 
 ## 现有源码版用户
 
@@ -42,35 +42,35 @@ powershell -ExecutionPolicy Bypass -File packaging/build.ps1
 
 可用 `-Python C:\Python313\python.exe` 指定解释器，`-InnoCompiler C:\tools\ISCC.exe` 指定现有 Inno Setup 7。已装好构建依赖时可用 `-SkipDependencies`。
 
-无人值守首次安装可使用 `Ai4PDF-1.2.2-windows-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /LIBRARYDIR="D:\Ai4PDF Library"`。无效路径或试图切换已有资料的库会返回非零退出码；原配置保持不变。安装器使用 Windows 自带的 PowerShell 校验目录及原子保存 UTF-8 配置，不需要另装 Python。
+无人值守首次安装可使用 `Ai4PDF-2.0.1-windows-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /LIBRARYDIR="D:\Ai4PDF Library"`。无效路径或试图切换已有资料的库会返回非零退出码；原配置保持不变。安装器使用 Windows 自带的 PowerShell 校验目录及原子保存 UTF-8 配置，不需要另装 Python。
 
-产物在 `release/`：安装 EXE、便携 ZIP、Ai4PDF 源码 ZIP、对应版本的 PyMuPDF/MuPDF 源码包、第三方声明、SHA256 清单。源码归档按白名单生成，排除文档库、迁移位置文件、虚拟环境、缓存和日志。`dist/Ai4PDF/` 是未压缩运行目录。
+每个版本的产物分别保存。v2.0.1 的目录为 `release/v2.0.1/`，其中包括安装 EXE、便携 ZIP、Ai4PDF 源码 ZIP、对应版本的 PyMuPDF/MuPDF 源码包、第三方声明、SHA256 清单。源码归档按白名单生成，排除文档库、迁移位置文件、虚拟环境、缓存和日志。`dist/Ai4PDF/` 是未压缩运行目录。
 
-版本号修改 `version.py`、`package.json` 和 `package-lock.json`；三个文件应一致。构建环境 Python 版本为 3.13，构建依赖更新后应重新生成锁文件并验证。
+同步修改 `version.py`、`package.json`、`package-lock.json` 与 `packaging/installer.iss` 中的版本号。正式版应使用高于所有已发布正式版的新标签。构建时会核对应用程序与安装包的文件版本和产品版本。构建环境 Python 版本为 3.13，构建依赖更新后应重新生成锁文件并验证。
 
 ## 上传 GitHub
 
-将项目根目录的源码上传为仓库根目录，不要上传 `data/`、`library-location.json`、`.venv/`、`.build-venv/`、`node_modules/`、`tmp/`、`dist/` 或 `release/`。已有 `.gitignore` 排除这些项目；本次同时生成的 `Ai4PDF-1.2.2-source.zip` 是可直接解压用于建仓库的干净源码。
+将项目根目录的源码上传为仓库根目录，不要上传 `data/`、`library-location.json`、`.venv/`、`.build-venv/`、`node_modules/`、`tmp/`、`dist/` 或 `release/`。已有 `.gitignore` 排除这些项目；本次同时生成的 `Ai4PDF-2.0.1-source.zip` 是可直接解压用于建仓库的干净源码。
 
 仓库使用 AGPL-3.0，保留 LICENSE、NOTICE 及第三方许可证。创建 Release 时应同时上传安装包、便携包、Ai4PDF 源码和匹配的 PyMuPDF/MuPDF 源码，不要只发布 EXE。
 
-`.github/workflows/release.yml` 在推送 `v1.0.0` 这类标签时构建并创建 **Release 草稿**，维护者核对后发布。若该标签的 Release 已存在，则保留其附件，不覆盖已发布文件；本次 CI 构建仍作为 Actions artifact 提供。也可手动运行流程，只下载构建产物。本地打包不会自动上传或发布。
+`.github/workflows/release.yml` 在推送 `v1.0.0` 这类标签时构建并创建 **Release 草稿**，维护者核对后发布。只上传与标签同名目录下的附件。若该标签的 Release 已存在，已发布文件保持不变。本次 CI 构建仍作为 Actions artifact 提供。也可手动运行流程，只下载构建产物。本地打包不会自动上传或发布。
 
 ## 校验下载文件
 
 从同一 Release 下载 `SHA256SUMS.txt`，用 PowerShell 计算文件的 SHA256，并逐字符与清单对应行比较：
 
 ```powershell
-Get-FileHash .\Ai4PDF-1.2.2-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Ai4PDF-2.0.1-windows-x64-setup.exe -Algorithm SHA256
 ```
 
-## v1.2.2 更新
+## v2.0.1 更新
 
 - 改进正文环绕图表时的识别。带边线的文字示例、选项和图内标签随原图保留，章节标题、相邻正文和图注分别参与翻译。纯译文中，插图会尽量紧邻图注。
 - 改进无边框表格、左右并排的表格和共用表题的子表识别，减少正文被误当作单元格的情况。
 - 重新打开旧文档时会在本机更新版面分析，保留手动调整和批注。若旧译文混入了图表内容，只需对提示的段落点「翻译此段」。分析不会自动调用翻译 API。
 
-**从 v2.0.0 更新**　v1.2.2 发布较晚，保留后台分析功能。由于版本号较低，请从托盘退出旧版，下载新版安装包并覆盖安装一次。无需卸载或重新导入 PDF。
+**版本更正**　图文混排改进此前误标为 v1.2.2，正式版本为 v2.0.1。已安装 v2.0.0 或 v1.2.2 的用户可直接在「设置 → 软件更新」中检查更新，保留原文档库与设置。
 
 ## v2.0.0 更新
 

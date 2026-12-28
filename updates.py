@@ -130,7 +130,8 @@ class UpdateManager:
             with self.lock:
                 self.release = release
                 self.state = 'available' if release['isNew'] else 'current'
-                if release['isNew'] and release['asset'] and release['digest'] and verified_file(self.file, release):
+                if (release['isNew'] and release['asset'] and release['digest'] and self.file
+                        and self.file.name == release['asset']['name'] and verified_file(self.file, release)):
                     self.state = 'ready'
         except Exception as exc:
             self._failed(exc)

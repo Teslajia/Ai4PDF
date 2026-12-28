@@ -50,8 +50,8 @@ def prepare():
     lock = json.loads((ROOT / 'package-lock.json').read_text())
     if any(value != VERSION for value in (package['version'], lock['version'], lock['packages']['']['version'])):
         raise RuntimeError('version.py, package.json and package-lock.json versions differ')
-    release = ROOT / 'release'
-    release.mkdir(exist_ok=True)
+    release = ROOT / 'release' / f'v{VERSION}'
+    release.mkdir(parents=True, exist_ok=True)
     legal = ROOT / 'build' / 'legal'
     legal.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(release / f'Ai4PDF-{VERSION}-source.zip', 'w', zipfile.ZIP_DEFLATED) as archive:

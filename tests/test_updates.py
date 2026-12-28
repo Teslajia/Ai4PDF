@@ -52,6 +52,33 @@ def test_numeric_versions_never_downgrade(current, latest, new):
     assert updates.parse_release(release(latest), current)['isNew'] is new
 
 
+@pytest.mark.parametrize('current', ['1.2.1', '1.2.2', '2.0.0'])
+def test_corrected_release_uses_its_own_installer(current):
+    info = updates.parse_release(release('2.0.1'), current)
+    assert info['isNew']
+    assert info['asset']['browser_download_url'].endswith(
+        '/v2.0.1/Ai4PDF-2.0.1-windows-x64-setup.exe')
+    assert not updates.parse_release(release(current), '2.0.1')['isNew']
+
+
+def test_new_version_keeps_an_earlier_download_even_for_identical_payloads(tmp_path, monkeypatch):
+    manager = updates.UpdateManager(tmp_path, '1.2.1')
+    manager.launcher = lambda *_: None
+    remote(monkeypatch, release('1.2.2'))
+    manager.check()
+    manager.download()
+    assert wait_download(manager)['state'] == 'ready'
+    previous = manager.file
+    assert manager.check()['state'] == 'ready'
+    remote(monkeypatch, release('2.0.1'))
+    assert manager.check()['state'] == 'available'
+    manager.download()
+    assert wait_download(manager)['state'] == 'ready'
+    assert manager.file.name == 'Ai4PDF-2.0.1-windows-x64-setup.exe'
+    assert manager.file.parent != previous.parent
+    assert previous.read_bytes() == manager.file.read_bytes() == PAYLOAD
+
+
 @pytest.mark.parametrize('value', ['1.0.1-beta', 'v2', '../2.0.0', '1.02.3', None])
 def test_reject_malformed_or_prerelease_version(value):
     with pytest.raises(updates.UpdateError):

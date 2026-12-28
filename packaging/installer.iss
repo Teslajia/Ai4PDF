@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.2.2"
+  #define AppVersion "2.0.1"
 #endif
 #ifndef InstallerAppId
   #define InstallerAppId "{{C65AE3F2-8B1D-4DB1-9CA1-8E28116A449E}"
@@ -13,6 +13,10 @@
 AppId={#InstallerAppId}
 AppName=Ai4PDF
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}.0
+VersionInfoTextVersion={#AppVersion}
+VersionInfoProductVersion={#AppVersion}.0
+VersionInfoProductTextVersion={#AppVersion}
 AppVerName=Ai4PDF {#AppVersion}
 AppPublisher=Teslajia
 AppPublisherURL=https://github.com/Teslajia
@@ -24,7 +28,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-OutputDir={#ProjectRoot}\release
+OutputDir={#ProjectRoot}\release\v{#AppVersion}
 OutputBaseFilename={#InstallerFilename}
 SetupIconFile={#ProjectRoot}\static\app-icon.ico
 UninstallDisplayIcon={app}\Ai4PDF.exe

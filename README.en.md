@@ -40,13 +40,13 @@ Interface and translation targets support **Simplified Chinese, Traditional Chin
 
 Original regions have an overlaid PDF text layer for selection and copying. The bilingual view preserves original PDF content and inserts web text translations; it does not create a newly typeset bilingual PDF.
 
-## What's new in v1.2.2
+## What's new in v2.0.1
 
 - Text inside framed examples and labels stays with the figure. Headings, surrounding paragraphs and captions remain available for translation. The translation-only view keeps figures close to their captions.
 - Improved detection of borderless tables, adjacent tables and grids that share a caption reduces the chance of treating nearby prose as table cells.
 - Reopening a document refreshes its layout locally and keeps annotations and manual adjustments. Use **Translate** on flagged paragraphs to replace outdated translations. Analysis does not call the translation API.
 
-**Updating from v2.0.0**　v1.2.2 is a later release and retains background analysis. Because its version number is lower, quit from the system tray and run the new installer over your existing installation once. No uninstall or PDF reimport is needed.
+**Version correction**　The layout improvements were initially labeled v1.2.2 in error. The correct release is v2.0.1. Windows users on v2.0.0 or v1.2.2 can check for updates in Settings and keep their libraries and preferences.
 
 ## What's new in v2.0.0
 
@@ -153,7 +153,7 @@ Views share saved translations and annotations; switching does not trigger extra
 ### Windows 10 / 11, x64
 
 1. Open the [latest Release](https://github.com/Teslajia/Ai4PDF/releases/latest).
-2. Download and run `Ai4PDF-1.2.2-windows-x64-setup.exe`.
+2. Download and run `Ai4PDF-2.0.1-windows-x64-setup.exe`.
 3. Choose application and library folders. Select an empty folder or an existing Ai4PDF library.
 4. Start Ai4PDF. Your browser opens `http://127.0.0.1:8765/`.
 

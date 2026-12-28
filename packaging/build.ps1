@@ -36,7 +36,16 @@ try {
     if (!$InnoCompiler) { $InnoCompiler = & "$PSScriptRoot/bootstrap_inno.ps1" }
     & $InnoCompiler /Q "/DAppVersion=$version" packaging/installer.iss
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+    $outputDir = Join-Path $projectRoot "release/v$version"
+    $installer = Join-Path $outputDir "Ai4PDF-$version-windows-x64-setup.exe"
+    foreach ($binary in @('dist/Ai4PDF/Ai4PDF.exe', $installer)) {
+        $info = (Get-Item -LiteralPath $binary).VersionInfo
+        # Inno Setup pads its version resource strings with spaces.
+        if ($info.ProductVersion.Trim() -ne $version -or $info.FileVersion.Trim() -ne $version) {
+            throw "Unexpected file or product version for $binary (expected $version)"
+        }
+    }
     & $buildPython packaging/finish_release.py
     if ($LASTEXITCODE -ne 0) { throw 'Release archives failed' }
-    Write-Host "Release ready: $projectRoot\release" -ForegroundColor Green
+    Write-Host "Release ready: $outputDir" -ForegroundColor Green
 } finally { Pop-Location }

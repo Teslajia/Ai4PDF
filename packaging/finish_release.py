@@ -7,7 +7,7 @@ root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root))
 from version import VERSION
 
-release = root / 'release'
+release = root / 'release' / f'v{VERSION}'
 with zipfile.ZipFile(release / f'Ai4PDF-{VERSION}-windows-x64-portable.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
     for path in sorted((root / 'dist' / 'Ai4PDF').rglob('*')):
         if path.is_file():
