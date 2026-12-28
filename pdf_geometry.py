@@ -229,3 +229,57 @@ def column_of(rect, gutter):
     if rect.x0 >= gutter:
         return 1
     return -1  # A genuinely spanning object.
+
+
+def ruled_panel(rules, lines, caption, *, above):
+    """Find a text panel directly against a caption in unrotated coordinates.
+
+    A floating figure/table need not share the page gutter. Use matching rule
+    endpoints to find its own column, and reject prose crossing those edges.
+    Return the rows too, so callers can require evidence of a figure or grid.
+    """
+    scale = max(6, min(15, caption.height))
+    edges = [r for r in rules if r.width >= 5*scale and r.height <= 1.6
+             and min(caption.x1, r.x1)-max(caption.x0, r.x0) >= .7*min(caption.width, r.width)]
+    def gap(r):
+        return caption.y0-r.y1 if above else r.y0-caption.y1
+    near = min((r for r in edges if -.5 <= gap(r) <= 2*scale), key=gap, default=None)
+    if near is None:
+        return None
+    peers = [r for r in edges if abs(r.x0-near.x0) <= 2 and abs(r.x1-near.x1) <= 2
+             and gap(r) >= gap(near)]
+    if len(peers) < 2:
+        return None
+    # Consider every row in the lane, including intervening text and captions.
+    # Stop at the first paragraph outside the grid, not a later matching rule.
+    rows = []
+    for line in lines:
+        r = fitz.Rect(line['bbox'])
+        if r.x0 >= near.x1-1 or r.x1 <= near.x0+1:
+            continue
+        distance = gap(r) + r.height/2
+        if distance <= 0:
+            continue
+        value = ''.join(s['text'] for s in line['spans']).strip()
+        if value:
+            rows.append((distance, r, line, value))
+    rows.sort(key=lambda item:item[0])
+    content = []
+    limit = gap(near)
+    for distance, r, line, value in rows:
+        if distance < gap(near) or r.x0 < near.x0-3 or r.x1 > near.x1+3:
+            break
+        if distance-limit > 3*scale or r.height > 2*scale:
+            break
+        content.append((distance, line, value))
+        limit = distance+r.height/2
+    bottom = max((r for r in peers if gap(r) <= limit+scale*1.6), key=gap)
+    if gap(bottom)-gap(near) < 1.8*scale:
+        return None
+    inside = [(line,value) for distance,line,value in content if distance < gap(bottom)]
+    if len(inside) < 2:
+        return None
+    panel = fitz.Rect(near.x0,min(near.y0,bottom.y0),near.x1,max(near.y1,bottom.y1))
+    if any(not (panel+(-3,-2,3,2)).contains(fitz.Rect(line['bbox'])) for line,_ in inside):
+        return None
+    return panel, inside

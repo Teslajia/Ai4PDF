@@ -8,7 +8,7 @@ import pymupdf as fitz
 from pdf_geometry import visible_drawings, visible_images, infer_gutter, page_text
 from translation_visuals import build_visuals
 
-VERSION = 14
+VERSION = 15
 
 
 def merged_intervals(intervals):

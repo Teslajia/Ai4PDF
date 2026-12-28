@@ -13,7 +13,7 @@ from table_regions import TABLE_CAPTION, captioned_tables
 from figure_regions import CAPTION, figure_regions
 from inline_math import inline_math
 
-VERSION = 13
+VERSION = 14
 MATH_FONT = re.compile(r'(?:CMMI|CMSY|CMEX|MSAM|MSBM|MATH|SYMBOL|MTEX|STIX.*(?:SY|EX))', re.I)
 EQUATION_NUMBER = re.compile(r'^\s*[（(]\s*\d{1,3}[a-z]?\s*[）)]\s*[,.;]?\s*$', re.I)
 
@@ -335,20 +335,27 @@ def build_policy(pdf, stored, fresh, progress=None):
             translatable = not matched or len(skipped) < len(matched)
             kind = 'text' if translatable else next((kind for kind in ('header','footer','table','figure','formula') if any(k==kind for _,k in skipped)),'page-marker')
             source = p['text']
+            kept = [l for l in matched if kinds.get(line_key(l),'text') not in skip_kinds]
             if translatable and skipped:
-                # Keep IDs and original extraction intact; remove only recognized
-                # non-prose lines from the text sent to the translation service.
-                for line,_ in skipped:
-                    fragment = normalized(line_key(line)[1])
-                    source = source.replace(fragment,' ',1)
-                source = normalized(source)
+                # A native block may interleave a heading and a side figure.
+                # Removing labels by string can delete identical words/letters
+                # in the prose (even the D in INTRODUCTION). Keep line order.
+                if (any(kind in ('figure','table') for _,kind in skipped) and
+                        normalized('\n'.join(line_key(l)[1] for l in matched)) == source):
+                    source = normalized('\n'.join(line_key(l)[1] for l in kept))
+                else:
+                    # Split chunks may own only part of the original block.
+                    for line,_ in skipped:
+                        fragment = normalized(line_key(line)[1])
+                        source = source.replace(fragment,' ',1)
+                    source = normalized(source)
             if not source:
                 translatable = False
             result['paragraphs'][p['id']] = {
                 'translatable':translatable, 'translationKind':kind,
                 'translationSource':source,
                 'translationSourceHash':hashlib.sha256(source.encode()).hexdigest(),
-                'inlineMath':inline_math([line for line in matched if kinds.get(line_key(line),'text') not in skip_kinds], source) if translatable else [],
+                'inlineMath':inline_math(kept, source) if translatable else [],
             }
     from structured_text import structured_paragraphs
     enriched=[p|result['paragraphs'][p['id']] for p in stored]

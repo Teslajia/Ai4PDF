@@ -28,11 +28,35 @@ export function translatedItems(page,paragraphs,doc){
         const horizontal=Math.min(r[2],b[2])-Math.max(r[0],b[0]);
         return b[1]>=r[1]-.5&&horizontal>Math.min(r[2]-r[0],b[2]-b[0])*.25;
       });
+      // A wrapping paragraph's last lines can span the whole page, making
+      // its rectangle overlap a side panel. Prefer the actual nearby caption.
+      const label=visual.kind==='figure'?/^(?:fig(?:ure)?\.?|[图圖図]|그림)\s*\d+/i:
+        visual.kind==='table'?/^(?:table|tab\.|[表표])\s*(?:\d+|[IVXLCDM]+\b)/i:null;
+      let priority=0;
+      if(label){
+        let distance=Infinity;
+        own.forEach((p,i)=>{
+          if(!label.test((p.translationSource||p.text||'').trim()))return;
+          const b=paragraphRect(p,doc).map((v,i)=>v*(i%2?page.height:page.width));
+          const x=Math.min(r[2],b[2])-Math.max(r[0],b[0]);
+          if(x<=Math.min(r[2]-r[0],b[2]-b[0])*.5)return;
+          const above=b[3]<=r[1]+3;
+          const gap=above?r[1]-b[3]:b[1]-r[3];
+          if(gap < -3||gap>24||Math.abs(gap)>=distance)return;
+          distance=Math.abs(gap);
+          before=above?i+1:i;
+          // A table below its title and a figure above its caption may
+          // share one insertion point. Keep each next to its own label.
+          priority=above?-1:1;
+        });
+      }
       if(before<0)before=own.length;
-      if(!insert.has(before))insert.set(before,[]);insert.get(before).push(visual);
+      if(!insert.has(before))insert.set(before,[]);insert.get(before).push({visual,priority});
     }
     for(let i=0;i<=own.length;i++){
-      for(const visual of (insert.get(i)||[]).sort((a,b)=>a.rect[1]-b.rect[1]||a.rect[0]-b.rect[0]))result.push({visual});
+      const items=insert.get(i)||[];
+      items.sort((a,b)=>a.priority-b.priority||a.visual.rect[1]-b.visual.rect[1]||a.visual.rect[0]-b.visual.rect[0]);
+      for(const {visual} of items)result.push({visual});
       if(i<own.length)append(own[i]);
     }
   });

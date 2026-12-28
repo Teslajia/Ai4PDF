@@ -2,7 +2,7 @@
 import re
 
 import pymupdf as fitz
-from pdf_geometry import visible_drawings, visible_images, infer_gutter, column_of
+from pdf_geometry import visible_drawings, visible_images, infer_gutter, column_of, ruled_panel
 
 CAPTION = re.compile(r'^\s*(?:fig(?:ure)?\.?\s*\d+|[图圖図]\s*\d+|그림\s*\d+)',re.I)
 
@@ -27,16 +27,39 @@ def merged(rects,gutter=None):
     return result
 
 
+def text_panel(caption, rules, lines, font_size):
+    # A framed code sample or worked example can consist of nothing but
+    # selectable text and two horizontal rules. A caption alone is insufficient.
+    match = ruled_panel(rules, lines, caption, above=True)
+    if not match:
+        return None
+    box, inside = match
+    if any(CAPTION.match(value) for _,value in inside):
+        return None
+    spans = [s for line,_ in inside for s in line['spans'] if s['text'].strip()]
+    mono = sum(len(s['text']) for s in spans if s.get('flags',0) & 8)
+    small = sum(len(s['text']) for s in spans if s['size'] <= font_size*.94)
+    length = sum(len(s['text']) for s in spans)
+    labels = sum(len(value) < 30 for _,value in inside)
+    adjacent = sum(1 for line in lines if len(text(line)) >= 25
+                   and box.y0 < line['bbox'][1] < box.y1
+                   and (line['bbox'][2] < box.x0 or line['bbox'][0] > box.x1))
+    if mono >= length*.6 or (adjacent >= 2 and small >= length*.7 and labels >= 3):
+        return box
+    return None
+
+
 def figure_regions(page,lines,font_size):
     bounds=fitz.Rect(0,0,page.cropbox.width,page.cropbox.height)
     prose=[line for line in lines if len(text(line))>=35 and max(s['size'] for s in line['spans'])>=font_size*.85]
     gutter=infer_gutter([line['bbox'] for line in prose],bounds.width,minimum=3)
-    cores=[];thin=[];axes=[]
+    cores=[];thin=[];axes=[];rules=[]
     for image in visible_images(page):
         r=image&bounds
         if r.width>=8 and r.height>=8 and r.get_area()<bounds.get_area()*.8:cores.append(r)
     for drawing in visible_drawings(page):
         raw=fitz.Rect(drawing['rect'])
+        if raw.height<=1.6 and raw.width>=30:rules.append(raw)
         if raw.width>=bounds.width*.95 and raw.height>=bounds.height*.95:continue
         r=(raw+(-.3,-.3,.3,.3))&bounds
         if r.get_area()>=bounds.get_area()*.8:continue
@@ -45,6 +68,9 @@ def figure_regions(page,lines,font_size):
             thin.append(r)
             if raw.width<2 and raw.height>=20:axes.append(r)
     captions=[fitz.Rect(line['bbox']) for line in lines if CAPTION.match(text(line))]
+    for caption in captions:
+        panel=text_panel(caption,rules,lines,font_size)
+        if panel is not None:cores.append(panel)
     # A graph may contain only separate strokes, with no image or large path.
     # Require a vertical axis and numeric ticks, or a nearby caption, before
     # promoting a stroke cluster. Fraction rules and underlines alone do not count.
@@ -87,6 +113,18 @@ def figure_regions(page,lines,font_size):
         return any(c!=caption and c.y0>=region.y0 and c.y1<caption.y0 and c.intersects(region) for c in captions)
 
     for caption in captions:
+        # A single wide caption can span a row of plots separated by a false
+        # column gutter. Keep the labels between their axes with the artwork.
+        panels = [r for r in figures if caption.x0-3 <= r.x0 and r.x1 <= caption.x1+3
+                  and 0 <= caption.y0-r.y1 <= 3*font_size and r.height >= 3*font_size]
+        if len(panels) >= 2:
+            row = fitz.Rect(panels[0])
+            for panel in panels[1:]:
+                row |= panel
+            if (row.width >= caption.width*.7 and all(r.height >= row.height*.8 for r in panels)
+                    and not barrier(row,caption)):
+                for panel in panels:figures.remove(panel)
+                figures.append(row)
         candidates=[r for r in figures if r.y1<=caption.y0+1 and caption.y0-r.y1<55
                     and min(r.x1,caption.x1)-max(r.x0,caption.x0)>min(r.width,caption.width)*.25
                     and not barrier(r|fitz.Rect(r.x0,r.y1,r.x1,caption.y0),caption)]
@@ -113,9 +151,14 @@ def figure_regions(page,lines,font_size):
                        min(right,max(region.x1+12,caption.x1)),caption.y0-.5)
         for line in lines:
             r=fitz.Rect(line['bbox']);value=text(line)
-            if CAPTION.match(value) or not band.contains(r):continue
+            if CAPTION.match(value):continue
+            # Labels can slightly overlap the last pixels of a plot or the
+            # first caption line. Keep the tolerance local to short labels.
+            edge = (len(value)<=24 and r.y0<caption.y0-2 and
+                    (region+(-6,-2,6,2)).intersects(r) and (band+(0,0,0,2)).contains(r))
+            if not edge and not band.contains(r):continue
             if line in prose:continue
-            if max(s['size'] for s in line['spans'])>font_size*1.1:continue
+            if max(s['size'] for s in line['spans'])>font_size*(1.4 if edge else 1.1):continue
             region|=r
         for r in members:figures.remove(r)
         figures.append(region)

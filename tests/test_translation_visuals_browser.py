@@ -7,6 +7,31 @@ from test_layout import illustrated_pdf
 from test_table_captions import table_pdf
 
 
+def test_wrapped_paragraph_does_not_separate_figure_from_caption(browser,services):
+    page=browser.new_page()
+    try:
+        page.goto(services[0])
+        order=page.evaluate("""async()=>{
+            const {translatedItems}=await import('/static/translated-view.js');
+            const paragraphs=[
+              {id:'title',page:1,text:'Heading',bbox:[60,90,160,105]},
+              {id:'body',page:1,text:'A paragraph flowing around the panel.',bbox:[60,120,540,260]},
+              {id:'caption',page:1,text:'Figure 1. Example',bbox:[350,190,540,214]},
+            ];
+            const tile={rect:[0,85,600,270],paragraphIds:paragraphs.map(p=>p.id)};
+            const page={page:1,width:600,height:800,tree:{tile},
+                        visuals:[{kind:'figure',rect:[350,90,540,180]}]};
+            const order=()=>translatedItems(page,paragraphs,{pages:[page]}).map(v=>v.paragraph?.id||v.visual.kind);
+            const wrapped=order();
+            paragraphs[1]={id:'body',page:1,text:'Table 1. Results',bbox:[60,90,335,120]};
+            page.visuals.push({kind:'table',rect:[65,128,330,260]});
+            return [wrapped,order()];
+        }""")
+        assert order==[['title','body','figure','caption'],['title','body','table','figure','caption']]
+    finally:
+        page.close()
+
+
 def mixed_pdf():
     with fitz.open() as pdf:
         for raw in [illustrated_pdf(),table_pdf(),table_pdf(below=True)]:
